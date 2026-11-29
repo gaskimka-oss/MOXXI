@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MOXXI 2.0 · Зимнее Обновление (Winter New Year Edition)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* CSS Variables for Themes (Theme 1 is Winter Wonderland) */
+    :root, body.theme-winter {
+      /* Theme 1: Winter Wonderland / New Year 2027 */
+      --theme-name: "❄️ Зимняя Сказка (Winter 2027)";
+      --bg-page: #040914;
+      --bg-phone: #061124;
+      --bg-card: rgba(13, 27, 56, 0.85);
+      --bg-card-hover: rgba(20, 41, 84, 0.95);
+      --border-card: rgba(56, 189, 248, 0.35);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.55);
+      --accent-secondary: #a5f3fc;
+      --accent-sec-glow: rgba(165, 243, 252, 0.4);
+      --accent-gold: #fbbf24;
+      --btn-grad: linear-gradient(135deg, #0284c7 0%, #38bdf8 50%, #06b6d4 100%);
+      --btn-grad-hover: linear-gradient(135deg, #0369a1 0%, #0ea5e9 50%, #22d3ee 100%);
+      --dock-bg: rgba(6, 17, 36, 0.94);
+      --dock-border: rgba(56, 189, 248, 0.3);
+      --text-main: #f0f9ff;
+      --text-sub: #94a3b8;
+      --glow-style: 0 0 30px rgba(56, 189, 248, 0.28);
+      --font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body.theme-gold {
+      /* Theme 2: Royal Gold Luxury */
+      --theme-name: "👑 Royal Gold Luxury";
+      --bg-page: #060709;
+      --bg-phone: #0b0d12;
+      --bg-card: rgba(21, 23, 31, 0.88);
+      --bg-card-hover: rgba(28, 31, 43, 0.95);
+      --border-card: rgba(217, 119, 6, 0.35);
+      --accent: #f59e0b;
+      --accent-glow: rgba(245, 158, 11, 0.5);
+      --accent-secondary: #fbbf24;
+      --accent-sec-glow: rgba(251, 191, 36, 0.4);
+      --accent-gold: #fbbf24;
+      --btn-grad: linear-gradient(135deg, #d97706 0%, #f59e0b 50%, #b45309 100%);
+      --btn-grad-hover: linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #d97706 100%);
+      --dock-bg: rgba(15, 17, 24, 0.94);
+      --dock-border: rgba(217, 119, 6, 0.3);
+      --text-main: #fffdf5;
+      --text-sub: #a1a1aa;
+      --glow-style: 0 0 25px rgba(245, 158, 11, 0.22);
+      --font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body.theme-neon {
+      /* Theme 3: Cyber Neon 2077 */
+      --theme-name: "🔮 Cyber Neon 2077";
+      --bg-page: #060713;
+      --bg-phone: #090b1a;
+      --bg-card: rgba(20, 24, 48, 0.85);
+      --bg-card-hover: rgba(29, 35, 71, 0.95);
+      --border-card: rgba(139, 92, 246, 0.35);
+      --accent: #8b5cf6;
+      --accent-glow: rgba(139, 92, 246, 0.5);
+      --accent-secondary: #06b6d4;
+      --accent-sec-glow: rgba(6, 182, 212, 0.4);
+      --accent-gold: #f59e0b;
+      --btn-grad: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+      --btn-grad-hover: linear-gradient(135deg, #9d74f7 0%, #22d3ee 100%);
+      --dock-bg: rgba(13, 16, 35, 0.92);
+      --dock-border: rgba(139, 92, 246, 0.3);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --glow-style: 0 0 25px rgba(139, 92, 246, 0.25);
+      --font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body.theme-arcade {
+      /* Theme 4: Synthwave Arcade */
+      --theme-name: "🕹 Synthwave Arcade";
+      --bg-page: #0d061c;
+      --bg-phone: #130a27;
+      --bg-card: rgba(35, 16, 66, 0.85);
+      --bg-card-hover: rgba(48, 22, 92, 0.95);
+      --border-card: rgba(236, 72, 153, 0.4);
+      --accent: #ec4899;
+      --accent-glow: rgba(236, 72, 153, 0.55);
+      --accent-secondary: #38bdf8;
+      --accent-sec-glow: rgba(56, 189, 248, 0.4);
+      --accent-gold: #facc15;
+      --btn-grad: linear-gradient(135deg, #ec4899 0%, #8b5cf6 50%, #3b82f6 100%);
+      --btn-grad-hover: linear-gradient(135deg, #f472b6 0%, #a78bfa 50%, #60a5fa 100%);
+      --dock-bg: rgba(22, 10, 42, 0.94);
+      --dock-border: rgba(236, 72, 153, 0.35);
+      --text-main: #ffffff;
+      --text-sub: #cbd5e1;
+      --glow-style: 0 0 25px rgba(236, 72, 153, 0.28);
+      --font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body.theme-stealth {
+      /* Theme 5: Stealth Clean Monolith */
+      --theme-name: "⚡️ Stealth Clean Monolith";
+      --bg-page: #000000;
+      --bg-phone: #050505;
+      --bg-card: rgba(18, 18, 20, 0.92);
+      --bg-card-hover: rgba(28, 28, 32, 0.98);
+      --border-card: rgba(255, 255, 255, 0.09);
+      --accent: #22c55e;
+      --accent-glow: rgba(34, 197, 94, 0.45);
+      --accent-secondary: #ffffff;
+      --accent-sec-glow: rgba(255, 255, 255, 0.3);
+      --accent-gold: #eab308;
+      --btn-grad: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+      --btn-grad-hover: linear-gradient(135deg, #4ade80 0%, #16a34a 100%);
+      --dock-bg: rgba(10, 10, 12, 0.96);
+      --dock-border: rgba(255, 255, 255, 0.1);
+      --text-main: #ffffff;
+      --text-sub: #71717a;
+      --glow-style: 0 0 20px rgba(34, 197, 94, 0.15);
+      --font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      transition: background-color 0.4s ease, color 0.3s ease;
+      font-family: var(--font-family);
+    }
+
+    /* Falling Snow Animation */
+    .snow-flake {
+      position: absolute;
+      top: -10px;
+      color: #fff;
+      font-size: 10px;
+      user-select: none;
+      pointer-events: none;
+      animation: fall linear infinite;
+      opacity: 0.6;
+    }
+
+    @keyframes fall {
+      0% {
+        transform: translateY(0) rotate(0deg);
+        opacity: 0.8;
+      }
+      100% {
+        transform: translateY(800px) rotate(360deg);
+        opacity: 0.2;
+      }
+    }
+
+    .phone-mockup {
+      background: var(--bg-phone);
+      border-color: var(--border-card);
+      box-shadow: var(--glow-style);
+      transition: all 0.4s ease;
+    }
+
+    .card-theme {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      transition: all 0.25s ease;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .card-theme:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--accent);
+    }
+
+    .btn-theme {
+      background: var(--btn-grad);
+      color: #ffffff;
+      font-weight: 700;
+      box-shadow: 0 4px 15px var(--accent-glow);
+      transition: all 0.25s ease;
+    }
+
+    .btn-theme:hover {
+      background: var(--btn-grad-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-theme:active {
+      transform: scale(0.97);
+    }
+
+    .dock-theme {
+      background: var(--dock-bg);
+      border-top: 1px solid var(--dock-border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .text-accent {
+      color: var(--accent);
+    }
+
+    .theme-chip.active {
+      border-color: var(--accent);
+      background: var(--bg-card-hover);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    /* Custom scrollbar */
+    .app-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .app-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .app-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.15);
+      border-radius: 4px;
+    }
+
+    /* Toast animation */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 20px) scale(0.9); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .toast-anim {
+      animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Winter Hat Badge */
+    .santa-hat {
+      position: absolute;
+      top: -8px;
+      right: -6px;
+      font-size: 16px;
+      transform: rotate(15deg);
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    }
+  </style>
+</head>
+<body class="theme-winter p-2 md:p-6 antialiased select-none min-h-screen flex flex-col items-center justify-start">
+
+  <!-- TOP SELECTOR BAR -->
+  <div class="w-full max-w-[620px] mb-4 space-y-2">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-xs uppercase tracking-wider font-bold text-slate-300">Стиль приложения:</span>
+        <span id="activeThemeBadge" class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-sky-950/80 text-sky-300 border border-sky-400/50 shadow">
+          ❄️ 1. Зимняя Сказка (Winter 2027)
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="addBigBank()" class="text-[11px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-lg font-bold">
+          💰 +1 000 000 000 🪙
+        </button>
+      </div>
+    </div>
+
+    <!-- 5 THEME BUTTONS (WINTER FIRST!) -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs font-semibold">
+      <button onclick="setTheme('winter')" id="btnThemeWinter" class="theme-chip active p-2 rounded-xl border border-sky-500/60 bg-sky-950/40 text-left transition flex items-center gap-1.5 shadow">
+        <span class="text-base">❄️</span>
+        <div>
+          <div class="leading-tight font-bold text-sky-200">1. Зимний 2027</div>
+          <div class="text-[10px] text-sky-400">Снег & Лёд</div>
+        </div>
+      </button>
+
+      <button onclick="setTheme('gold')" id="btnThemeGold" class="theme-chip p-2 rounded-xl border border-slate-700/60 bg-slate-800/40 text-left transition flex items-center gap-1.5">
+        <span class="text-base">👑</span>
+        <div>
+          <div class="leading-tight font-bold text-amber-300">2. Royal Gold</div>
+          <div class="text-[10px] text-slate-400">Оникс золото</div>
+        </div>
+      </button>
+
+      <button onclick="setTheme('neon')" id="btnThemeNeon" class="theme-chip p-2 rounded-xl border border-slate-700/60 bg-slate-800/40 text-left transition flex items-center gap-1.5">
+        <span class="text-base">🔮</span>
+        <div>
+          <div class="leading-tight font-bold text-purple-300">3. Cyber Neon</div>
+          <div class="text-[10px] text-slate-400">Киберпанк</div>
+        </div>
+      </button>
+
+      <button onclick="setTheme('arcade')" id="btnThemeArcade" class="theme-chip p-2 rounded-xl border border-slate-700/60 bg-slate-800/40 text-left transition flex items-center gap-1.5">
+        <span class="text-base">🕹</span>
+        <div>
+          <div class="leading-tight font-bold text-pink-300">4. Synthwave</div>
+          <div class="text-[10px] text-slate-400">Ретровейв</div>
+        </div>
+      </button>
+
+      <button onclick="setTheme('stealth')" id="btnThemeStealth" class="theme-chip p-2 rounded-xl border border-slate-700/60 bg-slate-800/40 text-left transition flex items-center gap-1.5">
+        <span class="text-base">⚡️</span>
+        <div>
+          <div class="leading-tight font-bold text-green-300">5. Stealth Clean</div>
+          <div class="text-[10px] text-slate-400">OLED лайм</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- PHONE CONTAINER MOCKUP (Telegram Mini App Window) -->
+  <div class="phone-mockup w-full max-w-[410px] h-[800px] rounded-[36px] border-2 overflow-hidden flex flex-col relative shadow-2xl">
+
+    <!-- FALLING SNOW CONTAINER -->
+    <div id="snowBox" class="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+      <!-- Dynamic snowflakes will be spawned here -->
+    </div>
+
+    <!-- TELEGRAM HEADER (Status & WebApp Navigation) -->
+    <div class="px-5 pt-3 pb-2 border-b border-white/10 flex items-center justify-between text-xs z-20 bg-black/40 backdrop-blur-md">
+      <!-- Left side: Close button & Time -->
+      <div class="flex items-center gap-2.5">
+        <button class="text-slate-200 hover:text-white font-medium text-xs flex items-center gap-1">
+          <span class="text-base leading-none">✕</span> Закрыть
+        </button>
+      </div>
+      <!-- Center: App Title with Snow Icon -->
+      <div class="text-center font-bold tracking-wide flex items-center gap-1.5 text-xs text-white">
+        <span class="text-sm">❄️</span>
+        <span class="tracking-wider">MOXXI WINTER 2027</span>
+      </div>
+      <!-- Right side: Menu Dots -->
+      <div class="flex items-center gap-2 text-slate-300">
+        <span class="text-base cursor-pointer hover:text-white">⋮</span>
+      </div>
+    </div>
+
+    <!-- USER PROFILE BAR -->
+    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between z-20 bg-white/[0.04]">
+      <!-- Avatar with Santa Hat -->
+      <div class="flex items-center gap-2.5">
+        <div class="relative cursor-pointer" onclick="showToast('Профиль Гасима · Уровень 300 LVL')">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-400 via-blue-600 to-indigo-500 p-[2px] shadow-lg">
+            <div class="w-full h-full rounded-[14px] bg-[#08152e] flex items-center justify-center font-black text-sm text-white">
+              👑
+            </div>
+          </div>
+          <!-- Santa Hat on Avatar -->
+          <div class="santa-hat">🎅</div>
+          <span class="absolute -bottom-1 -right-1 bg-amber-400 text-black text-[9px] font-black px-1 rounded-full shadow">
+            300⭐
+          </span>
+        </div>
+        <div>
+          <div class="font-bold text-xs flex items-center gap-1 text-white">
+            Гасим <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">VIP IV</span>
+          </div>
+          <div class="text-[10px] text-slate-300 flex items-center gap-1">
+            <span>Сектор 300</span> · <span class="text-sky-300 font-medium">Зимний Сезон ❄️</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Balance & Quick Deposit -->
+      <div class="flex items-center gap-1.5">
+        <div class="text-right cursor-pointer" onclick="switchTab('deposit')">
+          <div class="text-[10px] text-slate-300 font-medium">Баланс монет</div>
+          <div id="userBalanceText" class="font-black text-xs text-amber-300 tracking-tight font-mono">
+            1 250 480 000 🪙
+          </div>
+        </div>
+        <button onclick="addBonusCoins()" class="w-7 h-7 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 flex items-center justify-center font-bold text-sm shadow transition">
+          +
+        </button>
+      </div>
+    </div>
+
+    <!-- MAIN SCROLLABLE APP BODY -->
+    <div class="flex-1 overflow-y-auto app-scroll p-3.5 space-y-3.5 pb-24 z-20" id="mainAppContent">
+
+      <!-- ================= SCREEN 1: GAMES ================= -->
+      <div id="screenGames" class="space-y-3.5">
+        <!-- Live Winter Promo Banner -->
+        <div class="card-theme rounded-2xl p-3.5 relative overflow-hidden border border-sky-400/40">
+          <div class="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-sky-500/15 blur-xl pointer-events-none"></div>
+          <div class="flex items-center justify-between">
+            <div class="space-y-1">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40">
+                🎄 НОВОГОДНИЙ КУШ 2027
+              </span>
+              <div class="font-black text-sm text-white">ПРИЗОВОЙ ФОНД 50 000 000 000 🪙</div>
+              <div class="text-[11px] text-slate-200">Зимние множители до x500 и подарки от Деда Мороза!</div>
+            </div>
+            <div class="text-3xl">🎁</div>
+          </div>
+        </div>
+
+        <!-- Quick Games Grid -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Игровые залы</span>
+            <span class="text-[11px] text-accent font-medium cursor-pointer" onclick="showToast('Все 8 игровых залов открыты!')">Все (8) →</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <!-- Game 1: Crash -->
+            <div onclick="selectGameDemo('Краш')" class="card-theme rounded-2xl p-3 cursor-pointer group relative overflow-hidden">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-2xl">🚀</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/40">x248.5</span>
+              </div>
+              <div class="font-bold text-xs text-white group-hover:text-accent transition">ЗИМНИЙ КРАШ</div>
+              <div class="text-[10px] text-slate-300">Ледяная ракета на орбиту</div>
+            </div>
+
+            <!-- Game 2: Mines -->
+            <div onclick="selectGameDemo('Мины')" class="card-theme rounded-2xl p-3 cursor-pointer group relative overflow-hidden">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-2xl">❄️</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">5x5 сетка</span>
+              </div>
+              <div class="font-bold text-xs text-white group-hover:text-accent transition">ЛЕДЯНЫЕ МИНЫ</div>
+              <div class="text-[10px] text-slate-300">Снежные кристаллы без льда</div>
+            </div>
+
+            <!-- Game 3: Slots -->
+            <div onclick="selectGameDemo('Слоты')" class="card-theme rounded-2xl p-3 cursor-pointer group relative overflow-hidden">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-2xl">🎰</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">СНЕЖНЫЙ ДЖЕКПОТ</span>
+              </div>
+              <div class="font-bold text-xs text-white group-hover:text-accent transition">СЛОТЫ MOXXI</div>
+              <div class="text-[10px] text-slate-300">Ёлки, Звёзды и 777</div>
+            </div>
+
+            <!-- Game 4: Coinflip -->
+            <div onclick="selectGameDemo('Монетка')" class="card-theme rounded-2xl p-3 cursor-pointer group relative overflow-hidden">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-2xl">🪙</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">PVP 1v1</span>
+              </div>
+              <div class="font-bold text-xs text-white group-hover:text-accent transition">ДУЭЛЬ НА МОНЕТАХ</div>
+              <div class="text-[10px] text-slate-300">Мгновенный бросок</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= INTERACTIVE BETTING ARENA ================= -->
+        <div class="card-theme rounded-2xl p-3.5 space-y-3 border-2 border-sky-400/40 shadow-xl">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="currentGameIcon" class="text-xl">🚀</span>
+              <div>
+                <div id="currentGameTitle" class="font-bold text-xs text-white">ЗИМНИЙ КРАШ</div>
+                <div class="text-[10px] text-slate-300">Множитель растёт в прямом эфире</div>
+              </div>
+            </div>
+            <div id="liveMultiplier" class="font-mono font-black text-base text-sky-300 bg-sky-950/60 px-2 py-0.5 rounded-lg border border-sky-400/40 shadow">
+              x2.85
+            </div>
+          </div>
+
+          <!-- BET LIMITS DISPLAY: NO LIMIT (БЕЗ ОГРАНИЧЕНИЙ) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">Сумма ставки</span>
+              <!-- REPLACED: NO MORE 5,000,000 LIMIT! -->
+              <span class="text-sky-300 font-bold flex items-center gap-1">
+                <span>Мин: 1 000 🪙</span> · 
+                <span class="text-emerald-400 bg-emerald-950/40 px-1.5 py-0.2 rounded border border-emerald-500/30">Макс: Без ограничений ∞</span>
+              </span>
+            </div>
+
+            <!-- Bet input and buttons -->
+            <div class="flex items-center gap-1.5">
+              <input id="betInput" type="number" value="10000000" class="flex-1 bg-black/50 border border-sky-500/30 rounded-xl px-3 py-2 text-xs font-mono font-bold text-amber-300 outline-none focus:border-sky-400">
+              <button onclick="changeBet(0.5)" class="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 border border-white/10">½</button>
+              <button onclick="changeBet(2)" class="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 border border-white/10">x2</button>
+              <!-- MAX BUTTON: STAKES FULL BALANCE WITH ZERO CEILING -->
+              <button onclick="changeBet('max')" class="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-xs font-black text-black shadow-lg">
+                MAX (ВСЁ)
+              </button>
+            </div>
+          </div>
+
+          <!-- Play button -->
+          <button onclick="playGameAction()" class="btn-theme w-full py-3 rounded-xl text-xs flex items-center justify-center gap-2 text-sm shadow-xl">
+            <span>🎮 Сделать ставку</span>
+            <span id="betBtnVal" class="font-mono font-black">10 000 000 🪙</span>
+          </button>
+        </div>
+
+        <!-- Live Winners Ticker -->
+        <div class="card-theme rounded-2xl p-2.5 flex items-center justify-between text-[11px]">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-slate-300">Только что:</span>
+            <span class="font-bold text-white">@gaskimka (Гасим)</span>
+          </div>
+          <div class="font-mono font-bold text-sky-300">+250 000 000 🪙 (x4.8)</div>
+        </div>
+      </div>
+
+      <!-- ================= SCREEN 2: BUSINESSES ================= -->
+      <div id="screenBusinesses" class="hidden space-y-3.5">
+        <div class="card-theme rounded-2xl p-3.5 space-y-2.5 relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-300 uppercase tracking-wide font-bold">Имущество Сектора (6 шт.)</div>
+              <div class="text-base font-black text-white flex items-center gap-1.5">
+                <span>📦 Доход:</span>
+                <span class="text-amber-300 font-mono">+1 245 000 🪙/ч</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                Лимит: 24ч
+              </span>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-slate-200">
+              <span>Заполнение складов</span>
+              <span id="storagePercentText" class="font-bold text-amber-300">68%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-black/50 overflow-hidden border border-white/5">
+              <div id="storageProgressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full transition-all duration-300" style="width: 68%;"></div>
+            </div>
+          </div>
+
+          <button onclick="collectAllInApp()" class="btn-theme w-full py-2.5 rounded-xl text-xs flex items-center justify-center gap-2">
+            <span>💰 Собрать всю прибыль</span>
+            <span id="collectProfitVal" class="font-mono font-black text-amber-200">(+2 156 385 🪙)</span>
+          </button>
+        </div>
+
+        <!-- Top Businesses -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Ваши предприятия</span>
+            <span class="text-[11px] text-sky-300 font-mono">Каталог: 300 шт.</span>
+          </div>
+
+          <!-- Biz 1 -->
+          <div class="card-theme rounded-2xl p-3 space-y-2">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-lg">
+                  🌾
+                </div>
+                <div>
+                  <div class="font-bold text-xs text-white flex items-center gap-1.5">
+                    Ферма
+                    <span id="biz1LvlBadge" class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                      ⭐ 1/5 УР
+                    </span>
+                  </div>
+                  <div class="text-[10px] text-slate-300">Склад: 49 998 / 400 000 🪙</div>
+                </div>
+              </div>
+              <div class="text-right font-mono text-[11px] text-sky-300 font-bold">
+                +16 666 🪙/ч
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="upgradeBizInApp(1)" class="flex-1 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-200 border border-white/10 flex items-center justify-center gap-1">
+                <span>⬆️ Улучшить</span>
+                <span class="text-amber-300 font-mono">(10 000 🪙)</span>
+              </button>
+              <button onclick="showToast('🌾 Ферма: работает штатно')" class="px-2.5 py-1.5 rounded-xl bg-white/5 text-[11px] text-slate-300 border border-white/10">
+                Инфо
+              </button>
+            </div>
+          </div>
+
+          <!-- Biz 2 -->
+          <div class="card-theme rounded-2xl p-3 space-y-2">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-lg">
+                  ⛏
+                </div>
+                <div>
+                  <div class="font-bold text-xs text-white flex items-center gap-1.5">
+                    Крипто-шахта
+                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+                      ⭐ 2/5 УР
+                    </span>
+                  </div>
+                  <div class="text-[10px] text-amber-300 font-medium">⚠️ Хранилище: 87% (почти полон)</div>
+                </div>
+              </div>
+              <div class="text-right font-mono text-[11px] text-sky-300 font-bold">
+                +6 250 000 🪙/ч
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="upgradeBizInApp(2)" class="flex-1 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-200 border border-white/10 flex items-center justify-center gap-1">
+                <span>⬆️ Улучшить</span>
+                <span class="text-amber-300 font-mono">(8 000 000 🪙)</span>
+              </button>
+              <button onclick="showToast('⛏ Крипто-шахта: соберите прибыль до переполнения!')" class="px-2.5 py-1.5 rounded-xl bg-white/5 text-[11px] text-amber-300 border border-white/10">
+                ⚠️ Сбор
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SCREEN 3: BOOSTS ================= -->
+      <div id="screenBoosts" class="hidden space-y-3.5">
+        <div class="card-theme rounded-2xl p-3.5 space-y-2 border border-sky-400/40">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">⚡️</span>
+              <div>
+                <div class="font-bold text-xs text-white">ЗИМНИЙ РЫНОК БУСТОВ И ЗЕЛИЙ</div>
+                <div class="text-[10px] text-sky-300 font-medium">● Рынок ОТКРЫТ (до 22:00 МСК)</div>
+              </div>
+            </div>
+            <div class="text-right font-mono text-[10px] text-slate-300">
+              Обновление: <span class="text-amber-300 font-bold">через 18 мин</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-200">
+            Ограниченный тираж от 1 до 10 штук на волну. Успей забрать зимние усилители!
+          </p>
+        </div>
+
+        <div class="space-y-2.5">
+          <!-- Boost 1 -->
+          <div class="card-theme rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-xl">
+                  💰
+                </div>
+                <div>
+                  <div class="font-bold text-xs text-white flex items-center gap-1.5">
+                    Буст побед: x2.0 к кушу
+                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-200 font-bold">
+                      ЗИМНИЙ x2
+                    </span>
+                  </div>
+                  <div class="text-[10px] text-slate-300">Действует 30 мин во всех играх</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-amber-300 font-bold border border-white/5">
+                  Осталось: 3 шт.
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <div class="font-mono font-bold text-xs text-amber-300">150 000 🪙</div>
+              <button onclick="buyBoostAction('Буст x2.0 к кушу', 150000)" class="btn-theme px-4 py-1.5 rounded-xl text-xs">
+                Купить
+              </button>
+            </div>
+          </div>
+
+          <!-- Boost 2 -->
+          <div class="card-theme rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-xl">
+                  🧪
+                </div>
+                <div>
+                  <div class="font-bold text-xs text-white flex items-center gap-1.5">
+                    Зелье опыта (Рандом 1-10 XP)
+                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                      ТОП
+                    </span>
+                  </div>
+                  <div class="text-[10px] text-slate-300">Даёт случайный опыт за каждую победу</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-amber-300 font-bold border border-white/5">
+                  Осталось: 5 шт.
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <div class="font-mono font-bold text-xs text-amber-300">120 000 🪙</div>
+              <button onclick="buyBoostAction('Зелье опыта 1-10 XP', 120000)" class="btn-theme px-4 py-1.5 rounded-xl text-xs">
+                Купить
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SCREEN 4: PROFILE ================= -->
+      <div id="screenProfile" class="hidden space-y-3.5">
+        <div class="card-theme rounded-2xl p-4 text-center space-y-2.5 relative overflow-hidden border border-sky-400/30">
+          <div class="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-tr from-sky-400 via-blue-600 to-indigo-500 p-[3px] shadow-xl relative">
+            <div class="w-full h-full rounded-[21px] bg-[#08152e] flex items-center justify-center text-3xl">
+              👑
+            </div>
+            <div class="santa-hat text-2xl" style="top:-12px; right:-10px;">🎅</div>
+          </div>
+          <div>
+            <div class="font-black text-sm text-white">Гасим (Создатель бота)</div>
+            <div class="text-[11px] text-slate-300 font-mono">ID: 8036974481 · @gaskimka</div>
+          </div>
+          <div class="flex items-center justify-center gap-2 text-xs">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold font-mono">
+              ⭐ 300 LVL (МАКСИМУМ)
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40 font-bold">
+              ЗИМНИЙ ТИТУЛ
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="card-theme rounded-2xl p-3">
+            <div class="text-slate-300 text-[10px]">Всего побед</div>
+            <div class="font-black text-sm text-white font-mono mt-0.5">14 280</div>
+            <div class="text-sky-300 text-[10px] font-medium">+18 за сегодня</div>
+          </div>
+          <div class="card-theme rounded-2xl p-3">
+            <div class="text-slate-300 text-[10px]">Выиграно монет</div>
+            <div class="font-black text-sm text-amber-300 font-mono mt-0.5">850 000 000 🪙</div>
+            <div class="text-slate-300 text-[10px]">Винрейт: 64.2%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SCREEN 5: DEPOSIT ================= -->
+      <div id="screenDeposit" class="hidden space-y-3.5">
+        <div class="card-theme rounded-2xl p-3.5 space-y-2 text-center border border-sky-400/30">
+          <div class="text-2xl">💎</div>
+          <div class="font-black text-sm text-white">ПОПОЛНЕНИЕ И КАССА</div>
+          <div class="text-[11px] text-slate-200">
+            Мгновенное пополнение монетами и кристаллами без комиссии
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div onclick="showToast('Пакет 5 000 000 🪙 добавлен на баланс!')" class="card-theme rounded-2xl p-3 flex items-center justify-between cursor-pointer hover:border-sky-400 transition">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">💰</span>
+              <div>
+                <div class="font-bold text-xs text-white">Зимний Пакет</div>
+                <div class="text-[10px] text-amber-300 font-mono">+5 000 000 🪙</div>
+              </div>
+            </div>
+            <div class="font-bold text-xs px-3 py-1.5 rounded-xl bg-white/10 text-white border border-white/10">
+              350 ₽
+            </div>
+          </div>
+
+          <div onclick="showToast('Пакет 50 000 000 🪙 добавлен на баланс!')" class="card-theme rounded-2xl p-3 flex items-center justify-between cursor-pointer hover:border-sky-400 transition">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">🏆</span>
+              <div>
+                <div class="font-bold text-xs text-white">Мега-Хайроллер</div>
+                <div class="text-[10px] text-amber-300 font-mono">+50 000 000 🪙 (+15M бонус)</div>
+              </div>
+            </div>
+            <div class="font-bold text-xs px-3 py-1.5 rounded-xl btn-theme">
+              1 200 ₽
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- FLOATING BOTTOM DOCK NAVIGATION -->
+    <nav class="dock-theme absolute bottom-0 left-0 right-0 h-[68px] px-2 flex items-center justify-around z-30">
+      <button onclick="switchTab('games')" id="tabBtnGames" class="flex flex-col items-center justify-center flex-1 h-full text-accent transition">
+        <span class="text-lg">🎮</span>
+        <span class="text-[10px] font-bold mt-0.5">Игры</span>
+      </button>
+
+      <button onclick="switchTab('businesses')" id="tabBtnBusinesses" class="flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-white transition">
+        <span class="text-lg">🏢</span>
+        <span class="text-[10px] font-bold mt-0.5">Бизнес</span>
+      </button>
+
+      <button onclick="switchTab('boosts')" id="tabBtnBoosts" class="flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-white transition">
+        <span class="text-lg">⚡️</span>
+        <span class="text-[10px] font-bold mt-0.5">Бусты</span>
+      </button>
+
+      <button onclick="switchTab('profile')" id="tabBtnProfile" class="flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-white transition">
+        <span class="text-lg">👤</span>
+        <span class="text-[10px] font-bold mt-0.5">Профиль</span>
+      </button>
+
+      <button onclick="switchTab('deposit')" id="tabBtnDeposit" class="flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-white transition">
+        <span class="text-lg">💎</span>
+        <span class="text-[10px] font-bold mt-0.5">Касса</span>
+      </button>
+    </nav>
+
+    <!-- FLOATING TOAST -->
+    <div id="appToast" class="hidden absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-[#09152b] text-white border border-sky-400/60 px-4 py-2 rounded-2xl shadow-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap toast-anim">
+      <span id="toastIcon">❄️</span>
+      <span id="toastMsg">Готово!</span>
+    </div>
+
+  </div>
+
+  <script>
+    // Initial State: High balance for infinite betting testing
+    let currentBalance = 1250480000;
+    let currentBet = 10000000;
+    let pendingProfit = 2156385;
+    let currentThemeKey = 'winter';
+
+    const themesMap = {
+      winter: { class: 'theme-winter', name: '❄️ 1. Зимняя Сказка (Winter 2027)', badge: 'bg-sky-950/80 text-sky-300 border-sky-400/50' },
+      gold: { class: 'theme-gold', name: '👑 2. Royal Gold Luxury', badge: 'bg-amber-900/60 text-amber-300 border-amber-500/40' },
+      neon: { class: 'theme-neon', name: '🔮 3. Cyber Neon 2077', badge: 'bg-purple-900/60 text-purple-300 border-purple-500/40' },
+      arcade: { class: 'theme-arcade', name: '🕹 4. Synthwave Arcade', badge: 'bg-pink-900/60 text-pink-300 border-pink-500/40' },
+      stealth: { class: 'theme-stealth', name: '⚡️ 5. Stealth Clean Monolith', badge: 'bg-green-900/60 text-green-300 border-green-500/40' }
+    };
+
+    function initSnow() {
+      const box = document.getElementById('snowBox');
+      if (!box) return;
+      box.innerHTML = '';
+      const flakes = ['❄', '❅', '❆', '•', '·'];
+      for (let i = 0; i < 28; i++) {
+        const flake = document.createElement('div');
+        flake.className = 'snow-flake';
+        flake.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+        flake.style.left = Math.random() * 100 + '%';
+        flake.style.animationDuration = (3.5 + Math.random() * 5) + 's';
+        flake.style.animationDelay = (Math.random() * 4) + 's';
+        flake.style.fontSize = (8 + Math.random() * 10) + 'px';
+        box.appendChild(flake);
+      }
+    }
+    initSnow();
+
+    function setTheme(key) {
+      currentThemeKey = key;
+      const theme = themesMap[key];
+      if (!theme) return;
+      document.body.className = `${theme.class} p-2 md:p-6 antialiased select-none min-h-screen flex flex-col items-center justify-start`;
+
+      const btnIds = {
+        winter: 'btnThemeWinter',
+        gold: 'btnThemeGold',
+        neon: 'btnThemeNeon',
+        arcade: 'btnThemeArcade',
+        stealth: 'btnThemeStealth'
+      };
+
+      Object.keys(btnIds).forEach(k => {
+        const btn = document.getElementById(btnIds[k]);
+        if (btn) {
+          if (k === key) btn.classList.add('active');
+          else btn.classList.remove('active');
+        }
+      });
+
+      const badge = document.getElementById('activeThemeBadge');
+      if (badge) {
+        badge.textContent = theme.name;
+        badge.className = `text-xs px-2.5 py-0.5 rounded-full font-bold border ${theme.badge}`;
+      }
+
+      showToast(`Применен стиль: ${theme.name}`);
+    }
+
+    function switchTab(tabName) {
+      const screens = ['screenGames', 'screenBusinesses', 'screenBoosts', 'screenProfile', 'screenDeposit'];
+      const tabs = ['tabBtnGames', 'tabBtnBusinesses', 'tabBtnBoosts', 'tabBtnProfile', 'tabBtnDeposit'];
+
+      screens.forEach(s => {
+        const el = document.getElementById(s);
+        if (el) el.classList.add('hidden');
+      });
+
+      tabs.forEach(t => {
+        const btn = document.getElementById(t);
+        if (btn) btn.className = 'flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-white transition';
+      });
+
+      const activeScreenMap = {
+        games: 'screenGames',
+        businesses: 'screenBusinesses',
+        boosts: 'screenBoosts',
+        profile: 'screenProfile',
+        deposit: 'screenDeposit'
+      };
+
+      const activeBtnMap = {
+        games: 'tabBtnGames',
+        businesses: 'tabBtnBusinesses',
+        boosts: 'tabBtnBoosts',
+        profile: 'tabBtnProfile',
+        deposit: 'tabBtnDeposit'
+      };
+
+      const targetScreen = document.getElementById(activeScreenMap[tabName]);
+      if (targetScreen) targetScreen.classList.remove('hidden');
+
+      const targetBtn = document.getElementById(activeBtnMap[tabName]);
+      if (targetBtn) {
+        targetBtn.className = 'flex flex-col items-center justify-center flex-1 h-full text-accent transition';
+      }
+    }
+
+    function selectGameDemo(gameName) {
+      const titleEl = document.getElementById('currentGameTitle');
+      const iconEl = document.getElementById('currentGameIcon');
+      const icons = {
+        'Краш': '🚀',
+        'Мины': '❄️',
+        'Слоты': '🎰',
+        'Монетка': '🪙'
+      };
+      if (titleEl) titleEl.textContent = `ЗИМНИЙ ${gameName.toUpperCase()}`;
+      if (iconEl && icons[gameName]) iconEl.textContent = icons[gameName];
+      showToast(`Выбрана игра: Зимний ${gameName}`);
+    }
+
+    // INFINITE MAX BET LOGIC - NO ARTIFICIAL LIMIT!
+    function changeBet(multiplierOrMax) {
+      const input = document.getElementById('betInput');
+      if (!input) return;
+
+      if (multiplierOrMax === 'max') {
+        // Sets to FULL BALANCE (even billions/trillions)
+        currentBet = currentBalance;
+      } else {
+        currentBet = Math.max(1000, Math.floor(currentBet * multiplierOrMax));
+        if (currentBet > currentBalance) currentBet = currentBalance;
+      }
+
+      input.value = currentBet;
+      const btnVal = document.getElementById('betBtnVal');
+      if (btnVal) btnVal.textContent = currentBet.toLocaleString('ru-RU') + ' 🪙';
+    }
+
+    function playGameAction() {
+      const input = document.getElementById('betInput');
+      if (input) currentBet = parseInt(input.value) || 1000;
+
+      if (currentBet > currentBalance) {
+        showToast('Недостаточно монет! Нажмите MAX или пополните баланс.');
+        return;
+      }
+      if (currentBet < 1000) {
+        showToast('Минимальная ставка: 1 000 🪙');
+        return;
+      }
+
+      currentBalance -= currentBet;
+      const isWin = Math.random() > 0.35;
+      const mult = (1.5 + Math.random() * 3.5).toFixed(2);
+
+      const multEl = document.getElementById('liveMultiplier');
+      if (multEl) multEl.textContent = `x${mult}`;
+
+      if (isWin) {
+        const winAmount = Math.floor(currentBet * mult);
+        currentBalance += winAmount;
+        showToast(`🎉 ВЫИГРЫШ! +${winAmount.toLocaleString('ru-RU')} 🪙 (x${mult})`);
+      } else {
+        showToast(`💥 Проигрыш! -${currentBet.toLocaleString('ru-RU')} 🪙`);
+      }
+      updateBalanceDisplay();
+    }
+
+    function collectAllInApp() {
+      if (pendingProfit === 0) {
+        showToast('Хранилища пусты! Прибыль начисляется каждый час.');
+        return;
+      }
+      currentBalance += pendingProfit;
+      const collected = pendingProfit;
+      pendingProfit = 0;
+      updateBalanceDisplay();
+
+      const profitVal = document.getElementById('collectProfitVal');
+      if (profitVal) profitVal.textContent = '(+0 🪙)';
+
+      const bar = document.getElementById('storageProgressBar');
+      const text = document.getElementById('storagePercentText');
+      if (bar) bar.style.width = '0%';
+      if (text) text.textContent = '0%';
+
+      showToast(`💰 Собрано +${collected.toLocaleString('ru-RU')} 🪙 со всех предприятий!`);
+    }
+
+    function upgradeBizInApp(id) {
+      const cost = id === 1 ? 10000 : 8000000;
+      if (currentBalance < cost) {
+        showToast(`Не хватает ${cost.toLocaleString('ru-RU')} 🪙 для прокачки!`);
+        return;
+      }
+      currentBalance -= cost;
+      updateBalanceDisplay();
+      if (id === 1) {
+        const badge = document.getElementById('biz1LvlBadge');
+        if (badge) badge.textContent = '⭐ 2/5 УР';
+      }
+      showToast('⭐ Бизнес успешно улучшен! Доход +5%');
+    }
+
+    function buyBoostAction(name, price) {
+      if (currentBalance < price) {
+        showToast(`Недостаточно монет для покупки ${name}!`);
+        return;
+      }
+      currentBalance -= price;
+      updateBalanceDisplay();
+      showToast(`⚡️ Активирован: ${name}!`);
+    }
+
+    function addBonusCoins() {
+      currentBalance += 100000000;
+      updateBalanceDisplay();
+      showToast('💰 Начислено +100 000 000 🪙 (бонус)!');
+    }
+
+    function addBigBank() {
+      currentBalance += 1000000000;
+      updateBalanceDisplay();
+      showToast('💎 Баланс пополнен на +1 000 000 000 🪙!');
+    }
+
+    function updateBalanceDisplay() {
+      const balEl = document.getElementById('userBalanceText');
+      if (balEl) balEl.textContent = currentBalance.toLocaleString('ru-RU') + ' 🪙';
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('appToast');
+      const msgEl = document.getElementById('toastMsg');
+      if (!toast || !msgEl) return;
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2500);
+    }
+  </script>
+</body>
+</html>

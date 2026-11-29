@@ -1516,8 +1516,8 @@
       } else {
         const savedBal = localStorage.getItem("moxxi_bal_v3");
         const parsed = parseInt(savedBal);
-        if (savedBal !== null && !isNaN(parsed) && parsed < 500000000) {
-          userBalance = Math.max(0, parsed);
+        if (savedBal !== null && !isNaN(parsed) && parsed >= 0) {
+          userBalance = parsed;
         } else {
           userBalance = 1000;
           localStorage.setItem("moxxi_bal_v3", userBalance);
