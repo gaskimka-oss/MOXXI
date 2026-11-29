@@ -662,8 +662,8 @@ def _format_single_biz_card(
     last_col = biz_data.get("last_collect", now)
     time_elapsed = max(0, now - last_col)
 
-    # 1/300 уровень (бонус +10% к доходу и ёмкости склада за каждый уровень)
-    lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+    # 1/5 уровень (прокачка до 5 LVL, +5% к доходу и складу за уровень)
+    lvl_mult = 1.0 + 0.05 * (biz_lvl - 1)
     effective_hour_inc = int(info.get("income_per_hour", 1000) * lvl_mult * buff_mult)
     effective_cap = int(info.get("capacity_limit", 10000) * lvl_mult)
 
@@ -671,24 +671,30 @@ def _format_single_biz_card(
     accumulated = min(effective_cap, int(effective_hour_inc * (time_elapsed / 3600.0)))
     tax_day = int(round(effective_hour_inc * 24 * info.get("tax_rate", 0.02)))
 
-    bonus_inc = int(info.get("income_per_hour", 1000) * 0.10)
-    upgrade_cost = int(info.get("base_price", 10000) * 0.60 * biz_lvl)
+    bonus_inc = int(info.get("income_per_hour", 1000) * 0.05)
+    # Стоимость улучшения: ощутимая цена (2x, 4x, 8x, 16x от базовой цены)
+    upgrade_cost = int(info.get("base_price", 10000) * (2 ** biz_lvl))
 
     lines = [
         f"{info['emoji']} <b>{info['name']}</b>\n",
         f"👤 <b>Владелец:</b> {mention_id(uid, user_name)}",
         f"📅 <b>Куплен:</b> <code>{dt_str}</code>",
         f"⏰ <b>Владеете:</b> <b>{days}д {hours}ч</b>\n",
-        f"⭐ <b>Уровень:</b> <b>{biz_lvl}/300</b>",
+        f"⭐ <b>Уровень:</b> <b>{biz_lvl}/5</b>",
         f"📈 <b>Доход:</b> <code>+{effective_hour_inc:,} 🪙/час</code>",
         f"📊 <b>Налог:</b> 2.0% (<code>{tax_day:,} 🪙/день</code>)",
         f"📦 <b>Накоплено:</b> <code>{accumulated:,} / {effective_cap:,} 🪙</code>\n"
     ]
 
-    if biz_lvl < 300:
-        lines.append(f"⬆️ <b>Улучшение:</b> <code>+{bonus_inc:,} 🪙/час</code> за <b>{upgrade_cost:,} 🪙</b>")
+    if biz_lvl < 5:
+        lines.append(f"⬆️ <b>Улучшение:</b> <code>+{bonus_inc:,} 🪙/час</code> за <b>{upgrade_cost:,} 🪙</b>\n")
     else:
-        lines.append("👑 <b>Максимальный уровень улучшения достигнут (300/300)!</b>")
+        lines.append("👑 <b>Максимальный уровень улучшения достигнут (5/5)!</b>\n")
+
+    if accumulated >= effective_cap:
+        lines.append("🛑 <b>ВНИМАНИЕ! Хранилище заполнено! Доход остановлен.</b>")
+    elif accumulated >= int(effective_cap * 0.85):
+        lines.append("⚠️ <b>ВНИМАНИЕ! Хранилище почти заполнено!</b>")
 
     card_text = "\n".join(lines).replace(",", " ")
 
@@ -696,7 +702,7 @@ def _format_single_biz_card(
     kb_rows = [
         [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated:,} 🪙)".replace(",", " "), callback_data=f"biz:col_one:{biz_key}:{page}:{oid}")],
     ]
-    if biz_lvl < 300:
+    if biz_lvl < 5:
         kb_rows.append([
             InlineKeyboardButton(text=f"⬆️ Улучшить (+{bonus_inc:,}/ч за {upgrade_cost:,} 🪙)".replace(",", " "), callback_data=f"biz:upg_one:{biz_key}:{page}:{oid}")
         ])
@@ -725,6 +731,7 @@ def _render_biz_menu(
 
     total_income_hour = 0
     accumulated_profit = 0
+    total_capacity = 0
     owned_items = []
 
     for k, info in BUSINESS_TYPES.items():
@@ -732,15 +739,18 @@ def _render_biz_menu(
         if cnt > 0:
             last_col = user_biz[k].get("last_collect", now)
             biz_lvl = user_biz_levels.get(k, 1)
-            lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+            lvl_mult = 1.0 + 0.05 * (biz_lvl - 1)
             eff_inc = int(info["income_per_hour"] * lvl_mult)
             eff_cap = int(info["capacity_limit"] * lvl_mult)
             elapsed = max(0, now - last_col)
             profit = min(eff_cap, int(eff_inc * (elapsed / 3600.0)))
 
+            total_capacity += eff_cap
             total_income_hour += eff_inc
             accumulated_profit += profit
-            line = f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/300 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " ")
+            is_full = (profit >= eff_cap)
+            status_tag = " 🛑 <i>[ЗАПОЛНЕН]</i>" if is_full else ""
+            line = f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/5 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч){status_tag}".replace(",", " ")
             owned_items.append({
                 "key": k,
                 "info": info,
@@ -797,7 +807,7 @@ def _render_biz_menu(
         f"👤 <b>Владелец меню:</b> {user_disp}\n"
         f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
         f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
-        f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} 🪙</b>\n\n"
+        f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} / {total_capacity:,} 🪙</b>\n\n"
         f"📦 <b>Ваше имущество ({total_owned_count} шт.):</b>\n{owned_txt}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"📊 <b>Каталог рынка (Страница {page}/{total_pages}):</b>\n\n"
@@ -820,29 +830,19 @@ def _render_biz_menu(
                 InlineKeyboardButton(text=f"🔽 Развернуть все ({total_owned_count} шт.)", callback_data=f"biz:expand:{page}:{oid}")
             ])
 
-    if owned_keys:
-        owned_btns = []
-        for ok in owned_keys[:4]:
-            ob = BUSINESS_TYPES[ok]
-            owned_btns.append(InlineKeyboardButton(text=f"⚙️ {ob['emoji']} {ob['name'][:10]}", callback_data=f"biz:card:{ok}:{page}:{oid}"))
-        if len(owned_btns) <= 2:
-            rows.append(owned_btns)
-        else:
-            rows.append(owned_btns[:2])
-            rows.append(owned_btns[2:])
-
+    # Кнопки каталога рынка в 2 колонки (без лишних шестерёнок)
     for i in range(0, len(page_biz), 2):
         row = []
         k1, b1 = page_biz[i]
         b1_owned = user_biz.get(k1, {}).get("count", 0) > 0
-        btn1_text = f"⚙️ {b1['name'][:11]}" if b1_owned else f"{b1['emoji']} {b1['name'][:11]}"
+        btn1_text = f"{b1['emoji']} {b1['name'][:11]}"
         btn1_cb = f"biz:card:{k1}:{page}:{oid}" if b1_owned else f"biz:buy:{k1}:{page}:{oid}"
         row.append(InlineKeyboardButton(text=btn1_text, callback_data=btn1_cb))
 
         if i + 1 < len(page_biz):
             k2, b2 = page_biz[i + 1]
             b2_owned = user_biz.get(k2, {}).get("count", 0) > 0
-            btn2_text = f"⚙️ {b2['name'][:11]}" if b2_owned else f"{b2['emoji']} {b2['name'][:11]}"
+            btn2_text = f"{b2['emoji']} {b2['name'][:11]}"
             btn2_cb = f"biz:card:{k2}:{page}:{oid}" if b2_owned else f"biz:buy:{k2}:{page}:{oid}"
             row.append(InlineKeyboardButton(text=btn2_text, callback_data=btn2_cb))
         rows.append(row)
@@ -945,7 +945,7 @@ async def cmd_collect_profit(message: Message, **kw):
             last_col = data.get("last_collect", now)
             time_elapsed = max(0, now - last_col)
             biz_lvl = user_levels.get(k, 1)
-            lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+            lvl_mult = 1.0 + 0.05 * (biz_lvl - 1)
             eff_hour_inc = int(info["income_per_hour"] * lvl_mult * biz_buff)
             eff_cap = int(info["capacity_limit"] * lvl_mult)
 
@@ -971,7 +971,7 @@ async def cmd_collect_profit(message: Message, **kw):
 @router.message(Cmd("прокачать", "улучшить", "прокачать бизнес", "улучшить бизнес",
                     "апнуть", "апнуть бизнес", "прокачка", section=S,
                     usage="прокачать {бизнес}",
-                    desc="Прокачать уровень предприятия (до 300 LVL, +10% к доходу и складу)"))
+                    desc="Прокачать уровень предприятия (до 5 LVL, +5% к доходу и складу)"))
 async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw):
     if not await topic_ok(message):
         return
@@ -981,8 +981,8 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
     parts = (args or "").strip().split()
     if not parts:
         return await message.reply(
-            "🏢 <b>Прокачка предприятий (до 300 LVL):</b>\n\n"
-            "Каждый уровень даёт <b>+10% к доходу в час</b> и вместимости склада!\n\n"
+            "🏢 <b>Прокачка предприятий (до 5 LVL):</b>\n\n"
+            "Каждый уровень даёт <b>+5% к доходу в час</b> и вместимости склада!\n\n"
             "Формат: <code>прокачать [название/номер]</code>\n"
             "Пример: <code>прокачать ферма</code> · <code>прокачать кофейня</code> · <code>прокачать 1</code>\n\n"
             "Ваши предприятия: <code>бизнесы</code>"
@@ -998,10 +998,10 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
         return await message.reply(f"❌ У вас нет предприятия {info['emoji']} <b>{info['name']}</b>!")
 
     cur_lvl = await db.get_business_level(uid, biz_key)
-    if cur_lvl >= 300:
-        return await message.reply(f"⭐ Предприятие {info['emoji']} <b>{info['name']}</b> уже достигло максимального 300 уровня!")
+    if cur_lvl >= 5:
+        return await message.reply(f"⭐ Предприятие {info['emoji']} <b>{info['name']}</b> уже достигло максимального 5 уровня!")
 
-    upgrade_cost = int(info["base_price"] * 0.60 * cur_lvl)
+    upgrade_cost = int(info["base_price"] * (2 ** cur_lvl))
     bal = await db.get_coins(uid)
     if bal < upgrade_cost:
         return await message.reply(f"❌ Недостаточно монет! Нужно: <b>{c(upgrade_cost)}</b>, у вас: <b>{c(bal)}</b>.")
@@ -1011,11 +1011,11 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
         "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) ON CONFLICT(user_id, biz_key) DO UPDATE SET level=?",
         (uid, biz_key, cur_lvl + 1, cur_lvl + 1)
     )
-    new_inc = int(info["income_per_hour"] * (1.0 + 0.10 * cur_lvl))
-    new_cap = int(info["capacity_limit"] * (1.0 + 0.10 * cur_lvl))
+    new_inc = int(info["income_per_hour"] * (1.0 + 0.05 * cur_lvl))
+    new_cap = int(info["capacity_limit"] * (1.0 + 0.05 * cur_lvl))
     await message.reply(
         f"🎉 <b>Улучшение выполнено!</b>\n\n"
-        f"{info['emoji']} <b>{info['name']}</b> прокачан до <b>{cur_lvl+1}/300 LVL</b>!\n"
+        f"{info['emoji']} <b>{info['name']}</b> прокачан до <b>{cur_lvl+1}/5 LVL</b>!\n"
         f"📈 Новый доход: <code>+{new_inc:,} 🪙/час</code>\n"
         f"📦 Новый лимит склада: <code>{new_cap:,} 🪙</code>".replace(",", " ")
     )
@@ -1029,7 +1029,9 @@ async def cb_business(call: CallbackQuery):
     # Проверка владельца меню: доступно только тому, кто вызвал команду б / бизнесы
     owner_id = None
     if len(parts) >= 3 and parts[-1].isdigit():
-        owner_id = int(parts[-1])
+        val = int(parts[-1])
+        if val > 10000: # Реальный ID пользователя Telegram, а не номер страницы (1..30)
+            owner_id = val
 
     if owner_id and call.from_user.id != owner_id:
         return await call.answer("⛔️ Это не ваше меню бизнеса! Откройте своё командой «б» или «бизнесы».", show_alert=True)
@@ -1132,10 +1134,10 @@ async def cb_business(call: CallbackQuery):
             return await call.answer("У вас нет этого предприятия!", show_alert=True)
 
         biz_lvl = await db.get_business_level(uid, biz_key)
-        if biz_lvl >= 300:
-            return await call.answer("⭐ Максимальный 300 уровень уже достигнут!", show_alert=True)
+        if biz_lvl >= 5:
+            return await call.answer("⭐ Максимальный 5 уровень уже достигнут!", show_alert=True)
 
-        upgrade_cost = int(info["base_price"] * 0.60 * biz_lvl)
+        upgrade_cost = int(info["base_price"] * (2 ** biz_lvl))
         bal = await db.get_coins(uid)
         if bal < upgrade_cost:
             return await call.answer(f"❌ Недостаточно монет! Нужно: {upgrade_cost:,} 🪙, у вас: {bal:,} 🪙".replace(",", " "), show_alert=True)
@@ -1145,7 +1147,7 @@ async def cb_business(call: CallbackQuery):
             "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) ON CONFLICT(user_id, biz_key) DO UPDATE SET level=?",
             (uid, biz_key, biz_lvl + 1, biz_lvl + 1)
         )
-        await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/300 LVL!\nДоход и склад выросли на +10%!", show_alert=True)
+        await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/5 LVL!\nДоход и склад выросли на +5%!", show_alert=True)
 
         buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
         user_biz = await db.get_user_businesses(uid)
@@ -1177,7 +1179,7 @@ async def cb_business(call: CallbackQuery):
                 acc = min(eff_cap, int(eff_inc * (elapsed / 3600.0)))
                 tot_inc += eff_inc
                 tot_accum += acc
-                owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/300 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
+                owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/5 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
                 my_btns.append(InlineKeyboardButton(text=f"{info['emoji']} {info['name']}", callback_data=f"biz:card:{k}:{page}:{uid}"))
 
         owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
