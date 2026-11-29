@@ -15,6 +15,7 @@ import config
 import db
 from core_registry import Cmd
 from utils import mention, mention_id
+from h_buff_market import get_user_buff_multiplier
 
 router = Router(name="winter_event")
 
@@ -353,7 +354,9 @@ async def cmd_snowball(message: Message, bot: Bot, **kw):
 
     # Шанс попадания 75%
     if random.random() < 0.75:
-        earned_flakes = random.randint(1, 3)
+        base_flakes = random.randint(1, 3)
+        s_buff = await get_user_buff_multiplier(uid, "snow_mult")
+        earned_flakes = max(1, int(round(base_flakes * s_buff)))
         await db.add_user_snowflakes(uid, earned_flakes)
         await db.add_chat_snowflakes(message.chat.id, earned_flakes)
         # Продвигаем квест бесед
@@ -361,11 +364,12 @@ async def cmd_snowball(message: Message, bot: Bot, **kw):
             await db.advance_chat_quest(message.chat.id, "games", 1)
         except Exception:
             pass
+        buff_tag = f" <i>(⚡️ Буст баффа x{s_buff:.1f})</i>" if s_buff > 1.0 else ""
         await message.reply(
             f"❄️💥 <b>ТОЧНОЕ ПОПАДАНИЕ!</b>\n\n"
             f"{actor_m} метко зарядил ледяным снежком прямо в лоб {target_m}! 🎯\n"
             f"🥶 {target_m} весь в снегу и покрылся морозной коркой!\n\n"
-            f"🎁 <b>Награда стрелку:</b> +{earned_flakes} ❄️ Снежинки!"
+            f"🎁 <b>Награда стрелку:</b> +{earned_flakes} ❄️ Снежинки!{buff_tag}"
         )
     else:
         await message.reply(

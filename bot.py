@@ -106,6 +106,7 @@ import h_staff_salaries as staff_salaries
 import h_custom_donates as custom_donates
 import h_whisper_anon as whisper_anon
 import h_command_discovery as command_discovery
+import h_buff_market as buff_market
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
@@ -579,6 +580,7 @@ async def main() -> None:
         log.warning("Восстановление пропущено: %s", e)
 
     await db.init()
+    await buff_market.init_buff_market()
     await staff_hq.init_staff_tables()
     await telemetry.init_telemetry()
     try:
@@ -635,10 +637,12 @@ async def main() -> None:
         adminpanel.router, owner_panel.router, diagnostics.router, start.router, update_2_2.router, currency_exchange.router, vip_plus.router, moxxi_3_0.router,
         staff_hq.router, winter_event.router, advent.router, winter_boss_santa.router, autodelete.router,
         staff_salaries.router, custom_donates.router, whisper_anon.router, command_discovery.router,
+        buff_market.router,
     )
     for r in command_routers:
         r.message.middleware(access_middleware)
 
+    dp.include_router(buff_market.router)
     dp.include_router(command_discovery.router)
     dp.include_router(whisper_anon.router)
     dp.include_router(staff_salaries.router)

@@ -22,6 +22,7 @@ from core_registry import Cmd
 from core_resolve import human_period, parse_period, resolve_target
 from utils import hms, mention, mention_id, parse_amount, money, make_game_replay_kb
 from core_game_lock import is_in_game, lock_game, unlock_game
+from h_buff_market import get_user_buff_multiplier
 
 router = Router(name="grams")
 S = 33  # раздел «Монеты, бизнесы и игры»
@@ -1147,6 +1148,7 @@ async def cmd_collect_profit(message: Message, **kw):
     now = int(time.time())
     total_collected = 0
     keys_to_update = []
+    biz_buff = await get_user_buff_multiplier(uid, "biz_mult")
 
     for k, data in user_biz.items():
         if k in BUSINESS_TYPES and data["count"] > 0:
@@ -1154,7 +1156,7 @@ async def cmd_collect_profit(message: Message, **kw):
             mins = min(24 * 60, max(0, int((now - last_col) // 60)))
             if mins > 0:
                 biz_lvl = await db.get_business_level(uid, k)
-                multiplier = 1.0 + 0.05 * (biz_lvl - 1)
+                multiplier = (1.0 + 0.05 * (biz_lvl - 1)) * biz_buff
                 profit = int(mins * data["count"] * BUSINESS_TYPES[k]["income_per_min"] * multiplier)
                 total_collected += profit
                 keys_to_update.append(k)
@@ -1165,9 +1167,10 @@ async def cmd_collect_profit(message: Message, **kw):
     await db.update_business_collect_time(uid, keys_to_update)
     new_bal = await db.add_coins(uid, total_collected, "biz_income")
 
+    buff_tag = f"\n⚡️ <i>Активен буст прибыли: <b>x{biz_buff:.1f}</b>!</i>" if biz_buff > 1.0 else ""
     await message.reply(
         f"💰 <b>Прибыль успешно собрана!</b>\n\n"
-        f"Начислено: <b>+{c(total_collected)}</b> 🎉\n"
+        f"Начислено: <b>+{c(total_collected)}</b> 🎉{buff_tag}\n"
         f"Ваш новый баланс: <b>{c(new_bal)}</b>"
     )
 
@@ -1407,19 +1410,21 @@ async def cb_businesses(call: CallbackQuery):
         now = int(time.time())
         total = 0
         keys = []
+        biz_buff = await get_user_buff_multiplier(uid, "biz_mult")
         for k, data in user_biz.items():
             if k in BUSINESS_TYPES and data["count"] > 0:
                 mins = min(24 * 60, max(0, int((now - data.get("last_collect", now)) // 60)))
                 if mins > 0:
                     biz_lvl = await db.get_business_level(uid, k)
-                    multiplier = 1.0 + 0.05 * (biz_lvl - 1)
+                    multiplier = (1.0 + 0.05 * (biz_lvl - 1)) * biz_buff
                     total += int(mins * data["count"] * BUSINESS_TYPES[k]["income_per_min"] * multiplier)
                     keys.append(k)
         if total <= 0:
             return await call.answer("⏳ Прибыль ещё не накопилась (начисляется каждую минуту).", show_alert=True)
         await db.update_business_collect_time(uid, keys)
         await db.add_coins(uid, total, "biz_income")
-        await call.answer(f"💰 Собрано: +{total:,} 🪙!", show_alert=True)
+        boost_note = f" (⚡️ Буст x{biz_buff:.1f})" if biz_buff > 1.0 else ""
+        await call.answer(f"💰 Собрано: +{total:,} 🪙{boost_note}!", show_alert=True)
         # Обновляем меню с сохранением страницы
         user_biz = await db.get_user_businesses(uid)
         prof = await db.get_game_profile(uid)

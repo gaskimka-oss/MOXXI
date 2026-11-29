@@ -22,6 +22,7 @@ from core_resolve import human_period, parse_period, resolve_target
 from utils import hms, level_of, mention, mention_id, money, parse_amount, make_game_replay_kb
 from h_grams import topic_ok
 from core_game_lock import lock_game, unlock_game, is_in_game
+from h_buff_market import get_user_buff_multiplier
 
 router = Router(name="fun")
 S_BONUS, S_FUN, S_DUEL, S_CUBE = 13, 14, 15, 16
@@ -457,8 +458,11 @@ async def cmd_slots(message: Message, args: str = "", **kw):
     lvl, lvl_up = await db.add_game_xp(message.from_user.id, 1, is_win=is_win)
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     if mult:
-        bal = await db.add_balance(message.from_user.id, bet * mult, "slots_win")
-        await message.reply(f"🎰 <b>Выигрыш x{mult}!</b> +{money(bet*(mult-1))}\nБаланс: {money(bal)}{lvl_tag}")
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        final_win = int(bet * mult * c_buff)
+        buff_tag = f" <i>(⚡️ Буст баффа x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
+        bal = await db.add_balance(message.from_user.id, final_win, "slots_win")
+        await message.reply(f"🎰 <b>Выигрыш x{mult}!</b>{buff_tag} +{money(final_win - bet)}\nБаланс: {money(bal)}{lvl_tag}")
     else:
         u = await db.get_user(message.from_user.id)
         await message.reply(f"🎰 Мимо. −{money(bet)}\nБаланс: {money(u['balance'])}{lvl_tag}")
@@ -479,9 +483,12 @@ async def cmd_darts(message: Message, args: str = "", **kw):
     lvl, lvl_up = await db.add_game_xp(message.from_user.id, 1, is_win=is_win)
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     if mult > 1:
-        bal = await db.add_balance(message.from_user.id, bet * mult, "darts_win")
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        final_win = int(bet * mult * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
+        bal = await db.add_balance(message.from_user.id, final_win, "darts_win")
         tag = "🎯 <b>В ЯБЛОЧКО! x5!</b>" if v == 6 else f"🎯 <b>Точное попадание! x{mult}!</b>"
-        await message.reply(f"{tag} +{money(bet*(mult-1))}\nБаланс: {money(bal)}{lvl_tag}")
+        await message.reply(f"{tag}{buff_tag} +{money(final_win - bet)}\nБаланс: {money(bal)}{lvl_tag}")
     elif mult == 1:
         bal = await db.add_balance(message.from_user.id, bet, "darts_draw")
         await message.reply(f"🎯 Возврат ставки (x1).\nБаланс: {money(bal)}{lvl_tag}")
@@ -505,9 +512,12 @@ async def cmd_bowling(message: Message, args: str = "", **kw):
     lvl, lvl_up = await db.add_game_xp(message.from_user.id, 1, is_win=is_win)
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     if mult:
-        bal = await db.add_balance(message.from_user.id, bet * mult, "bowling_win")
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        final_win = int(bet * mult * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
+        bal = await db.add_balance(message.from_user.id, final_win, "bowling_win")
         tag = "🎳 <b>СТРАЙК! x4!</b>" if v == 6 else f"🎳 <b>Отличный бросок! x{mult}!</b>"
-        await message.reply(f"{tag} +{money(bet*(mult-1))}\nБаланс: {money(bal)}{lvl_tag}")
+        await message.reply(f"{tag}{buff_tag} +{money(final_win - bet)}\nБаланс: {money(bal)}{lvl_tag}")
     else:
         u = await db.get_user(message.from_user.id)
         await message.reply(f"🎳 Шар в желобе! −{money(bet)}\nБаланс: {money(u['balance'])}{lvl_tag}")
@@ -527,9 +537,11 @@ async def cmd_football(message: Message, args: str = "", **kw):
     lvl, lvl_up = await db.add_game_xp(message.from_user.id, 1, is_win=is_win)
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     if is_win:
-        win_amount = int(bet * 2.5)
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        win_amount = int(bet * 2.5 * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
         bal = await db.add_balance(message.from_user.id, win_amount, "football_win")
-        await message.reply(f"⚽️ <b>ГОООЛ! x2.5!</b> +{money(win_amount - bet)}\nБаланс: {money(bal)}{lvl_tag}")
+        await message.reply(f"⚽️ <b>ГОООЛ! x2.5!</b>{buff_tag} +{money(win_amount - bet)}\nБаланс: {money(bal)}{lvl_tag}")
     else:
         u = await db.get_user(message.from_user.id)
         await message.reply(f"⚽️ Вратарь отбил мяч! −{money(bet)}\nБаланс: {money(u['balance'])}{lvl_tag}")
@@ -549,12 +561,17 @@ async def cmd_basketball(message: Message, args: str = "", **kw):
     lvl, lvl_up = await db.add_game_xp(message.from_user.id, 1, is_win=is_win)
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     if v in (4, 5):
-        bal = await db.add_balance(message.from_user.id, bet * 3, "basketball_win")
-        await message.reply(f"🏀 <b>Точно в корзину! x3!</b> +{money(bet * 2)}\nБаланс: {money(bal)}{lvl_tag}")
-    elif v == 3:
-        win_amount = int(bet * 1.5)
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        win_amount = int(bet * 3 * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
         bal = await db.add_balance(message.from_user.id, win_amount, "basketball_win")
-        await message.reply(f"🏀 <b>Отскок от кольца! x1.5!</b> +{money(win_amount - bet)}\nБаланс: {money(bal)}{lvl_tag}")
+        await message.reply(f"🏀 <b>Точно в корзину! x3!</b>{buff_tag} +{money(win_amount - bet)}\nБаланс: {money(bal)}{lvl_tag}")
+    elif v == 3:
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        win_amount = int(bet * 1.5 * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
+        bal = await db.add_balance(message.from_user.id, win_amount, "basketball_win")
+        await message.reply(f"🏀 <b>Отскок от кольца! x1.5!</b>{buff_tag} +{money(win_amount - bet)}\nБаланс: {money(bal)}{lvl_tag}")
     else:
         u = await db.get_user(message.from_user.id)
         await message.reply(f"🏀 Мимо кольца! −{money(bet)}\nБаланс: {money(u['balance'])}{lvl_tag}")
@@ -591,8 +608,11 @@ async def cmd_roulette(message: Message, args: str = "", **kw):
     lvl_tag = f"\n🚀 <i>Игровой уровень повышен до <b>{lvl} LVL</b>!</i>" if lvl_up else ""
     kb = make_game_replay_kb("roulette", bet, message.from_user.id, choice)
     if mult:
-        bal = await db.add_balance(message.from_user.id, bet * mult, "roulette_win")
-        await message.reply(f"🎡 Выпало <b>{num} {color}</b> — x{mult}: +{money(bet*(mult-1))}\n"
+        c_buff = await get_user_buff_multiplier(message.from_user.id, "casino_mult")
+        final_win = int(bet * mult * c_buff)
+        buff_tag = f" <i>(⚡️ Буст x{c_buff:.2f})</i>" if c_buff > 1.0 else ""
+        bal = await db.add_balance(message.from_user.id, final_win, "roulette_win")
+        await message.reply(f"🎡 Выпало <b>{num} {color}</b> — x{mult}{buff_tag}: +{money(final_win - bet)}\n"
                             f"Баланс: {money(bal)}{lvl_tag}", reply_markup=kb)
     else:
         u = await db.get_user(message.from_user.id)
