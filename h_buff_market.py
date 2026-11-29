@@ -1,19 +1,23 @@
 """
-⚡️ МОДУЛЬ «ЧАСОВОЙ РЫНОК БАФФОВ И УСИЛИТЕЛЕЙ» (Hourly Buff Market)
-Позволяет игрокам тратить граммы на мощные временные баффы:
-• x к доходу с предприятий и бизнесов (x1.2, x1.5)
-• x к выигрышам в казино и играх (x1.25, x1.5)
-• x к фарму снежинок (x2.0)
-• x к опыту XP за общение (x2.0)
-• Налоговые каникулы и защита бизнеса
+⚡️ МОДУЛЬ «РЫНОК БУСТОВ И УСИЛИТЕЛЕЙ» (Hourly Buff Market)
+Позволяет игрокам тратить граммы/монеты на мощные временные бусты:
+• ⚡️ Бусты прибыли предприятий (x1.1, x1.2, x1.5, x2.0)
+• 🎲 Бусты выигрышей в играх и казино (x1.1, x1.2, x1.5, x2.0)
+• 🎯 Буст игрового опыта: от 1 до 10 XP за каждую игру вместо 1 XP!
+• ❄️ Бусты фарма снежинок (x1.1, x1.5, x2.0)
 
-Ассортимент магазина автоматически обновляется каждый ровный час!
+Особенности:
+1. Часы работы рынка: с 10:00 до 22:00 по МСК (ночью закрыт до 10:00).
+2. Ограниченное количество каждого буста в час: от 1 до 10 шт. на лот.
+3. Ротация каждый час со взвешенными шансами (топовые бусты x2.0 выпадают реже).
+4. Персональная защита инлайн-кнопок по owner_id.
 """
 from __future__ import annotations
 
 import html
 import random
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from aiogram import Bot, F, Router
@@ -26,101 +30,178 @@ from utils import mention, mention_id, money
 router = Router(name="buff_market")
 S = 33  # Раздел: Монеты, бизнесы и игры
 
-# Полный каталог всевозможных усилителей
-BUFF_CATALOG: dict[str, dict[str, Any]] = {
-    "biz_energy": {
-        "id": "biz_energy",
+# Полный каталог бустов с весами выпадения (чем выше weight, тем чаще выпадает)
+BUFF_POOL: list[dict[str, Any]] = [
+    # ⚡️ Бизнес-бусты
+    {
+        "id": "biz_boost_11",
         "name": "Энергетик для бизнеса",
+        "emoji": "⚡️",
+        "type": "biz_mult",
+        "multiplier": 1.1,
+        "duration_sec": 7200,  # 2 часа
+        "dur_text": "2 часа",
+        "price": 60_000,
+        "weight": 50,
+        "desc": "+10% (x1.1) к доходу со всех ваших предприятий!"
+    },
+    {
+        "id": "biz_boost_12",
+        "name": "Турбо-прибыль бизнеса",
         "emoji": "⚡️",
         "type": "biz_mult",
         "multiplier": 1.2,
         "duration_sec": 7200,  # 2 часа
         "dur_text": "2 часа",
-        "price": 120_000,
-        "desc": "Увеличивает доход со всех ваших бизнесов на +20% (x1.2)!"
+        "price": 140_000,
+        "weight": 30,
+        "desc": "+20% (x1.2) к доходу со всех ваших предприятий!"
     },
-    "biz_turbo": {
-        "id": "biz_turbo",
-        "name": "Турбо-прибыль заводов",
+    {
+        "id": "biz_boost_15",
+        "name": "Корпоративный Буст",
         "emoji": "🏭",
         "type": "biz_mult",
         "multiplier": 1.5,
         "duration_sec": 3600,  # 1 час
         "dur_text": "1 час",
         "price": 350_000,
-        "desc": "Сверхприбыль: +50% (x1.5) к доходу предприятий на 1 час!"
+        "weight": 15,
+        "desc": "Сверхприбыль: +50% (x1.5) к доходу со всех предприятий!"
     },
-    "biz_monopoly": {
-        "id": "biz_monopoly",
+    {
+        "id": "biz_boost_20",
         "name": "Золотой Олигарх",
         "emoji": "👑",
         "type": "biz_mult",
         "multiplier": 2.0,
         "duration_sec": 1800,  # 30 минут
         "dur_text": "30 минут",
-        "price": 750_000,
+        "price": 800_000,
+        "weight": 5,
         "desc": "Удвоение прибыли (x2.0) со всей империи на полчаса!"
     },
-    "luck_horseshoe": {
-        "id": "luck_horseshoe",
-        "name": "Подкова Фортуны",
+
+    # 🎲 Игровые бусты на куш
+    {
+        "id": "game_luck_11",
+        "name": "Подкова Удачи",
         "emoji": "🍀",
         "type": "game_mult",
-        "multiplier": 1.25,
-        "duration_sec": 3600,  # 1 час
-        "dur_text": "1 час",
-        "price": 200_000,
-        "desc": "+25% (x1.25) к сумме выигрыша во всех играх и рулетках!"
+        "multiplier": 1.1,
+        "duration_sec": 7200,  # 2 часа
+        "dur_text": "2 часа",
+        "price": 80_000,
+        "weight": 50,
+        "desc": "+10% (x1.1) к сумме выигрыша во всех играх и казино!"
     },
-    "casino_joker": {
-        "id": "casino_joker",
+    {
+        "id": "game_luck_12",
+        "name": "Фартовый Кубик",
+        "emoji": "🎲",
+        "type": "game_mult",
+        "multiplier": 1.2,
+        "duration_sec": 7200,  # 2 часа
+        "dur_text": "2 часа",
+        "price": 190_000,
+        "weight": 30,
+        "desc": "+20% (x1.2) к сумме куша во всех азартных играх!"
+    },
+    {
+        "id": "game_luck_15",
         "name": "Золотой Джокер",
         "emoji": "🃏",
         "type": "game_mult",
         "multiplier": 1.5,
+        "duration_sec": 3600,  # 1 час
+        "dur_text": "1 час",
+        "price": 450_000,
+        "weight": 15,
+        "desc": "+50% (x1.5) к сумме выигрыша в казино и костях!"
+    },
+    {
+        "id": "game_luck_20",
+        "name": "Алмазный Джекпот",
+        "emoji": "💎",
+        "type": "game_mult",
+        "multiplier": 2.0,
         "duration_sec": 1800,  # 30 минут
         "dur_text": "30 минут",
-        "price": 500_000,
-        "desc": "+50% (x1.5) к сумме куша в казино и костях!"
+        "price": 950_000,
+        "weight": 5,
+        "desc": "Удвоение куша (x2.0) в играх и рулетках на полчаса!"
     },
-    "snow_magnet": {
-        "id": "snow_magnet",
+
+    # 🎯 Бусты опыта за игры (рандом 1..10 XP)
+    {
+        "id": "game_xp_amulet",
+        "name": "Амулет Мастера Игр",
+        "emoji": "🎯",
+        "type": "game_xp",
+        "multiplier": 1.0,
+        "duration_sec": 7200,  # 2 часа
+        "dur_text": "2 часа",
+        "price": 120_000,
+        "weight": 35,
+        "desc": "За каждую игру даёт случайный опыт от 1 до 10 XP вместо обычного 1 XP!"
+    },
+    {
+        "id": "game_xp_elixir",
+        "name": "Эликсир Легенды XP",
+        "emoji": "🧪",
+        "type": "game_xp",
+        "multiplier": 1.0,
+        "duration_sec": 14400,  # 4 часа
+        "dur_text": "4 часа",
+        "price": 220_000,
+        "weight": 15,
+        "desc": "Усиленный амулет: от 1 до 10 XP за игру на целых 4 часа!"
+    },
+
+    # ❄️ Бусты на снежинки
+    {
+        "id": "snow_spark_11",
+        "name": "Ледяная Искра",
+        "emoji": "❄️",
+        "type": "snow_mult",
+        "multiplier": 1.1,
+        "duration_sec": 7200,  # 2 часа
+        "dur_text": "2 часа",
+        "price": 70_000,
+        "weight": 50,
+        "desc": "+10% (x1.1) к выпадению ❄️ Снежинок во всех активностях!"
+    },
+    {
+        "id": "snow_magnet_15",
         "name": "Морозный Магнит",
         "emoji": "❄️",
         "type": "snow_mult",
-        "multiplier": 2.0,
+        "multiplier": 1.5,
         "duration_sec": 7200,  # 2 часа
         "dur_text": "2 часа",
-        "price": 150_000,
-        "desc": "Удвоение выпадения ❄️ Снежинок в квестах, чате и играх!"
+        "price": 180_000,
+        "weight": 35,
+        "desc": "+50% (x1.5) к фарму ❄️ Снежинок в чате и играх!"
     },
-    "xp_quantum": {
-        "id": "xp_quantum",
-        "name": "Квантовый Ускоритель XP",
-        "emoji": "🚀",
-        "type": "xp_mult",
+    {
+        "id": "snow_avalanche_20",
+        "name": "Снежная Лавина",
+        "emoji": "🌨",
+        "type": "snow_mult",
         "multiplier": 2.0,
-        "duration_sec": 10800,  # 3 часа
-        "dur_text": "3 часа",
-        "price": 90_000,
-        "desc": "Двойной опыт (x2 XP) за общение и команды для быстрой прокачки уровня!"
-    },
-    "tax_holiday": {
-        "id": "tax_holiday",
-        "name": "Налоговые каникулы",
-        "emoji": "💼",
-        "type": "biz_mult",
-        "multiplier": 1.3,
-        "duration_sec": 14400,  # 4 часа
-        "dur_text": "4 часа",
-        "price": 280_000,
-        "desc": "Оффшорный режим: +30% к прибыли со всех предприятий!"
+        "duration_sec": 3600,  # 1 час
+        "dur_text": "1 час",
+        "price": 400_000,
+        "weight": 15,
+        "desc": "Удвоение фарма ❄️ Снежинок (x2.0) на 1 час!"
     }
-}
+]
+
+BUFF_BY_ID: dict[str, dict[str, Any]] = {b["id"]: b for b in BUFF_POOL}
 
 
 async def init_buffs_db() -> None:
-    """Инициализация таблицы активных баффов игроков."""
+    """Инициализация таблиц активных баффов и складских запасов часа."""
     await db.execute(
         """
         CREATE TABLE IF NOT EXISTS user_active_buffs (
@@ -136,22 +217,85 @@ async def init_buffs_db() -> None:
     await db.execute(
         "CREATE INDEX IF NOT EXISTS idx_buffs_exp ON user_active_buffs(user_id, expires_at);"
     )
+    await db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS hourly_buff_stock (
+            hour_seed INTEGER NOT NULL,
+            buff_id TEXT NOT NULL,
+            stock_left INTEGER NOT NULL,
+            max_stock INTEGER NOT NULL,
+            PRIMARY KEY (hour_seed, buff_id)
+        );
+        """
+    )
 
 
 init_buff_market = init_buffs_db
 
 
-def get_current_hourly_buffs() -> list[dict[str, Any]]:
-    """Детерминированно возвращает 3 случайных баффа для текущего часа."""
+def is_market_open() -> bool:
+    """Проверяет, открыт ли рынок бустов (с 10:00 до 22:00 по МСК)."""
+    msk_now = datetime.now(timezone(timedelta(hours=3)))
+    return 10 <= msk_now.hour < 22
+
+
+def get_current_hourly_lots() -> list[dict[str, Any]]:
+    """Детерминированно выбирает 3 разных лота на текущий час с учётом весов вероятностей."""
     current_hour_seed = int(time.time()) // 3600
     rng = random.Random(current_hour_seed)
-    keys = list(BUFF_CATALOG.keys())
-    chosen_keys = rng.sample(keys, min(3, len(keys)))
-    return [BUFF_CATALOG[k] for k in chosen_keys]
+
+    # Разделяем по типам, чтобы в одном часе был ассортимент: бизнес, игры, снежинки/XP
+    groups = {
+        "biz": [b for b in BUFF_POOL if b["type"] == "biz_mult"],
+        "game": [b for b in BUFF_POOL if b["type"] in ("game_mult", "game_xp")],
+        "snow": [b for b in BUFF_POOL if b["type"] == "snow_mult"]
+    }
+
+    chosen = []
+    for g_key in ("biz", "game", "snow"):
+        g_list = groups[g_key]
+        weights = [b["weight"] for b in g_list]
+        pick = rng.choices(g_list, weights=weights, k=1)[0]
+        chosen.append(pick)
+
+    return chosen
+
+
+async def get_lot_stock(hour_seed: int, buff_id: str) -> tuple[int, int]:
+    """Возвращает (остаток, максимум) для конкретного лота текущего часа."""
+    await init_buffs_db()
+    row = await db.fetchone(
+        "SELECT stock_left, max_stock FROM hourly_buff_stock WHERE hour_seed=? AND buff_id=?",
+        (hour_seed, buff_id)
+    )
+    if row:
+        return int(row["stock_left"]), int(row["max_stock"])
+
+    # Если ещё не создан — генерируем случайный лимит от 1 до 10 штук
+    rng = random.Random(hour_seed * 10007 + hash(buff_id))
+    initial_stock = rng.randint(1, 10)
+    await db.execute(
+        "INSERT INTO hourly_buff_stock (hour_seed, buff_id, stock_left, max_stock) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(hour_seed, buff_id) DO NOTHING",
+        (hour_seed, buff_id, initial_stock, initial_stock)
+    )
+    return initial_stock, initial_stock
+
+
+async def decrement_lot_stock(hour_seed: int, buff_id: str) -> bool:
+    """Уменьшает количество доступного товара на 1 шт."""
+    stock_left, _ = await get_lot_stock(hour_seed, buff_id)
+    if stock_left <= 0:
+        return False
+    await db.execute(
+        "UPDATE hourly_buff_stock SET stock_left = MAX(0, stock_left - 1) WHERE hour_seed=? AND buff_id=?",
+        (hour_seed, buff_id)
+    )
+    return True
 
 
 async def get_user_buff_multiplier(user_id: int, buff_type: str) -> float:
-    """Возвращает максимальный действующий множитель игрока для указанного типа баффа."""
+    """Возвращает максимальный действующий множитель игрока для указанного типа буста."""
     now_ts = int(time.time())
     try:
         await init_buffs_db()
@@ -167,18 +311,18 @@ async def get_user_buff_multiplier(user_id: int, buff_type: str) -> float:
 
 
 async def get_user_active_buffs(user_id: int) -> list[dict[str, Any]]:
-    """Возвращает список всех активных баффов игрока с оставшимся временем."""
+    """Возвращает список всех активных бустов игрока с таймером окончания."""
     now_ts = int(time.time())
     try:
         await init_buffs_db()
         rows = await db.fetchall(
-            "SELECT buff_id, multiplier, expires_at FROM user_active_buffs WHERE user_id=? AND expires_at > ? ORDER BY expires_at ASC",
+            "SELECT buff_id, buff_type, multiplier, expires_at FROM user_active_buffs WHERE user_id=? AND expires_at > ? ORDER BY expires_at ASC",
             (user_id, now_ts)
         )
         res = []
         for r in rows:
             bid = r["buff_id"]
-            meta = BUFF_CATALOG.get(bid, {})
+            meta = BUFF_BY_ID.get(bid, {})
             left_sec = max(0, r["expires_at"] - now_ts)
             hrs = left_sec // 3600
             mins = (left_sec % 3600) // 60
@@ -190,10 +334,14 @@ async def get_user_active_buffs(user_id: int) -> list[dict[str, Any]]:
             else:
                 t_str = f"{secs} сек."
 
+            is_xp = r["buff_type"] == "game_xp"
+            tag = "рандом 1-10 XP" if is_xp else f"x{r['multiplier']}"
+
             res.append({
                 "id": bid,
                 "name": meta.get("name", bid),
                 "emoji": meta.get("emoji", "⚡️"),
+                "tag": tag,
                 "multiplier": r["multiplier"],
                 "left_str": t_str
             })
@@ -202,89 +350,134 @@ async def get_user_active_buffs(user_id: int) -> list[dict[str, Any]]:
         return []
 
 
-def _format_buff_market_card(uid: int, u_name: str, active_buffs: list[dict[str, Any]]) -> tuple[str, InlineKeyboardMarkup]:
+async def _format_buff_market_card(uid: int, u_name: str, active_buffs: list[dict[str, Any]]) -> tuple[str, InlineKeyboardMarkup]:
     now = int(time.time())
+    hour_seed = now // 3600
     sec_into_hour = now % 3600
     left_sec = 3600 - sec_into_hour
     mins = left_sec // 60
     secs = left_sec % 60
 
-    hourly_items = get_current_hourly_buffs()
+    open_market = is_market_open()
+    hourly_items = get_current_hourly_lots()
 
-    # Активные баффы
+    # Активные бусты игрока
     if active_buffs:
         act_lines = []
         for b in active_buffs:
-            act_lines.append(f"• {b['emoji']} <b>{b['name']}</b> (x{b['multiplier']}): осталось <b>{b['left_str']}</b>")
-        active_block = "⚡️ <b>ВАШИ АКТИВНЫЕ УСИЛИТЕЛИ:</b>\n" + "\n".join(act_lines) + "\n\n"
+            act_lines.append(f"• {b['emoji']} <b>{b['name']}</b> ({b['tag']}): осталось <b>{b['left_str']}</b>")
+        active_block = "⚡️ <b>ВАШИ АКТИВНЫЕ БУСТЫ:</b>\n" + "\n".join(act_lines) + "\n\n"
     else:
-        active_block = "⚡️ <b>ВАШИ АКТИВНЫЕ УСИЛИТЕЛИ:</b>\n<i>У вас пока нет активных баффов. Приобретите усиление ниже!</i>\n\n"
+        active_block = "⚡️ <b>ВАШИ АКТИВНЫЕ БУСТЫ:</b>\n<i>У вас пока нет активных бустов. Выберите усилитель ниже!</i>\n\n"
 
     # Витрина этого часа
     shop_lines = []
     kb_rows = []
-    for item in hourly_items:
-        shop_lines.append(
-            f"{item['emoji']} <b>{item['name']}</b> (x{item['multiplier']})\n"
-            f"├ 📖 <i>{item['desc']}</i>\n"
-            f"├ ⏳ Длительность: <b>{item['dur_text']}</b>\n"
-            f"└ 💰 Цена: <b>{item['price']:,} 🌑 Грамм</b>\n"
-        )
-        kb_rows.append([
-            InlineKeyboardButton(
-                text=f"{item['emoji']} Купить {item['name']} ({item['price']:,} 🌑)",
-                callback_data=f"buy_buff:{item['id']}"
+
+    if open_market:
+        for item in hourly_items:
+            stock_left, max_stock = await get_lot_stock(hour_seed, item["id"])
+            tag = "🎲 1-10 XP" if item["type"] == "game_xp" else f"x{item['multiplier']}"
+            stock_text = f"📦 В наличии: <b>{stock_left}/{max_stock} шт.</b>" if stock_left > 0 else "❌ <b>Раскуплено! (0 шт.)</b>"
+            
+            shop_lines.append(
+                f"{item['emoji']} <b>{item['name']}</b> ({tag})\n"
+                f"├ 📖 <i>{item['desc']}</i>\n"
+                f"├ ⏳ Длительность: <b>{item['dur_text']}</b>\n"
+                f"├ {stock_text}\n"
+                f"└ 💰 Цена: <b>{item['price']:,} 🌑 Грамм</b>\n".replace(",", " ")
             )
-        ])
+
+            btn_text = f"{item['emoji']} {item['name']} ({stock_left} шт.)" if stock_left > 0 else f"❌ {item['name']} (0 шт.)"
+            kb_rows.append([
+                InlineKeyboardButton(
+                    text=btn_text,
+                    callback_data=f"buff:info:{item['id']}:{uid}"
+                )
+            ])
+    else:
+        shop_lines.append(
+            "🌙 <b>МАГАЗИН БУСТОВ ЗАКРЫТ НА НОЧЬ</b> 🌙\n"
+            "⏰ <i>Часы работы рынка: с 10:00 до 22:00 по МСК.</i>\n"
+            "🚪 <i>Витрина откроется ровно в 10:00 утра по МСК!</i>\n"
+            "💡 <i>Действующие бусты продолжают работать в играх и бизнесах.</i>"
+        )
 
     kb_rows.append([
-        InlineKeyboardButton(text="🔄 Обновить витрину", callback_data="buff:refresh")
+        InlineKeyboardButton(text="🔄 Обновить витрину", callback_data=f"buff:refresh:{uid}")
     ])
 
+    clock_status = f"🟢 Открыт (до смены: {mins}м {secs:02d}с)" if open_market else "🔴 Закрыт до 10:00 МСК"
     text = (
-        "🏪 ══ ⚡️ ══ 🧪 <b>ЧАСОВОЙ РЫНОК БАФФОВ И УСИЛИТЕЛЕЙ</b> 🧪 ══ ⚡️ ══ 🏪\n\n"
+        "🏪 ══ ⚡️ ══ 🧪 <b>РЫНОК БУСТОВ И УСИЛИТЕЛЕЙ</b> 🧪 ══ ⚡️ ══ 🏪\n\n"
         f"👤 <b>Покупатель:</b> {mention_id(uid, u_name)}\n"
-        f"⏳ <b>До смены витрины:</b> <b>{mins} мин. {secs:02d} сек.</b>\n"
+        f"⏰ <b>Статус рынка:</b> <b>{clock_status}</b>\n"
         "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n\n"
         f"{active_block}"
         "🛒 <b>ВИТРИНА ТЕКУЩЕГО ЧАСА:</b>\n\n"
-        + "\n".join(shop_lines) +
-        "💡 <i>Баффы активируются моментально после покупки и приносят x-прибыль!</i>"
+        + "\n".join(shop_lines) + "\n"
+        "💡 <i>Нажмите на буст, чтобы открыть его карточку и подтвердить покупку!</i>"
     )
     return text, InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
 
-@router.message(Cmd("баффы", "магазин баффов", "бусты", "усилители", "рынок баффов", "шоп баффов", section=S,
-                    usage="баффы", desc="🏪 Часовой рынок баффов и усилителей (x к бизнесам и играм)"))
+def _format_single_buff_card(item: dict[str, Any], stock_left: int, max_stock: int, uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    """Карточка отдельного буста перед покупкой."""
+    tag = "🎲 Случайный опыт (1-10 XP за игру)" if item["type"] == "game_xp" else f"Множитель x{item['multiplier']}"
+    stock_text = f"<b>{stock_left} из {max_stock} шт.</b>" if stock_left > 0 else "<b>0 шт. (Раскуплено)</b>"
+
+    text = (
+        f"{item['emoji']} <b>БУСТ: {item['name'].upper()}</b>\n\n"
+        f"⚡️ <b>Эффект:</b> <code>{tag}</code>\n"
+        f"📖 <b>Описание:</b> <i>{item['desc']}</i>\n"
+        f"⏳ <b>Длительность действия:</b> <b>{item['dur_text']}</b>\n"
+        f"📦 <b>Остаток в этом часе:</b> {stock_text}\n"
+        f"💰 <b>Стоимость:</b> <b>{item['price']:,} 🌑 Грамм</b>\n\n"
+        f"⏰ <i>Часы работы рынка: 10:00 – 22:00 по МСК</i>"
+    ).replace(",", " ")
+
+    rows = []
+    if is_market_open() and stock_left > 0:
+        rows.append([
+            InlineKeyboardButton(text=f"⚡️ Купить за {item['price']:,} 🌑".replace(",", " "), callback_data=f"buff:buy:{item['id']}:{uid}")
+        ])
+    rows.append([
+        InlineKeyboardButton(text="◀️ Назад на витрину", callback_data=f"buff:refresh:{uid}")
+    ])
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.message(Cmd("бусты", "буст", "баффы", "рынок бустов", "магазин бустов", "шоп бустов", section=S,
+                    usage="бусты", desc="🏪 Часовой рынок бустов (x к бизнесам, 1-10 XP в играх, снежинки)"))
 async def cmd_buff_market(message: Message, **kw):
     await init_buffs_db()
     uid = message.from_user.id
     uname = message.from_user.first_name or f"Игрок {uid}"
     active = await get_user_active_buffs(uid)
-    text, kb = _format_buff_market_card(uid, uname, active)
+    text, kb = await _format_buff_market_card(uid, uname, active)
     await message.reply(text, reply_markup=kb)
 
 
-@router.message(Cmd("мои баффы", "активные баффы", section=S,
-                    usage="мои баффы", desc="⚡️ Просмотр действующих усилителей игрока"))
+@router.message(Cmd("мои бусты", "мои баффы", "активные бусты", section=S,
+                    usage="мои бусты", desc="⚡️ Просмотр действующих бустов игрока"))
 async def cmd_my_buffs(message: Message, **kw):
     await init_buffs_db()
     uid = message.from_user.id
     active = await get_user_active_buffs(uid)
     if not active:
         return await message.reply(
-            "⚡️ <b>У вас нет активных баффов!</b>\n\n"
-            "Приобретите временные усилители x1.2 – x2.0 к бизнесам и победам в магазине: <code>баффы</code>"
+            "⚡️ <b>У вас нет активных бустов!</b>\n\n"
+            "Приобретите временные усилители (x1.1 – x2.0 к бизнесам, 1-10 XP в играх и снежинки) в магазине: <code>бусты</code>"
         )
-    lines = [f"• {b['emoji']} <b>{b['name']}</b> (x{b['multiplier']}) — осталось <b>{b['left_str']}</b>" for b in active]
-    await message.reply("⚡️ <b>ВАШИ ДЕЙСТВУЮЩИЕ УСИЛИТЕЛИ:</b>\n\n" + "\n".join(lines) + "\n\n💡 <i>Купить новые баффы: <code>баффы</code></i>")
+    lines = [f"• {b['emoji']} <b>{b['name']}</b> ({b['tag']}) — осталось <b>{b['left_str']}</b>" for b in active]
+    await message.reply("⚡️ <b>ВАШИ ДЕЙСТВУЮЩИЕ БУСТЫ:</b>\n\n" + "\n".join(lines) + "\n\n💡 <i>Купить новые бусты: <code>бусты</code></i>")
 
 
 async def apply_buff(user_id: int, buff_id: str) -> bool:
-    """Активирует или продлевает бафф для игрока."""
-    if buff_id not in BUFF_CATALOG:
+    """Активирует или продлевает буст для игрока."""
+    if buff_id not in BUFF_BY_ID:
         return False
-    item = BUFF_CATALOG[buff_id]
+    item = BUFF_BY_ID[buff_id]
     await init_buffs_db()
     now_ts = int(time.time())
     existing = await db.fetchone(
@@ -309,50 +502,82 @@ async def apply_buff(user_id: int, buff_id: str) -> bool:
     return True
 
 
-@router.callback_query(F.data.startswith("buy_buff:"))
-async def cb_buy_buff(call: CallbackQuery):
+@router.callback_query(F.data.startswith("buff:"))
+async def cb_buff_router(call: CallbackQuery):
     await init_buffs_db()
-    uid = call.from_user.id
-    buff_id = call.data.split(":")[1]
+    parts = call.data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
 
-    if buff_id not in BUFF_CATALOG:
-        return await call.answer("❌ Бафф не найден!", show_alert=True)
+    # Проверка владельца меню
+    owner_id = int(parts[-1]) if len(parts) >= 3 and parts[-1].isdigit() else None
+    if owner_id and call.from_user.id != owner_id:
+        return await call.answer("⛔️ Это не ваше меню бустов! Откройте своё командой «бусты».", show_alert=True)
 
-    item = BUFF_CATALOG[buff_id]
-    price = item["price"]
-
-    # Проверка баланса
-    bal = await db.get_coins(uid)
-    if bal < price:
-        return await call.answer(f"❌ Недостаточно грамм! Нужно: {price:,} 🌑, у вас: {bal:,} 🌑", show_alert=True)
-
-    # Списываем граммы
-    await db.add_coins(uid, -price, "buy_buff", buff_id)
-
-    # Сохраняем и активируем бафф
-    await apply_buff(uid, buff_id)
-
-    await call.answer(f"🎉 Вы успешно активировали {item['emoji']} {item['name']} на {item['dur_text']}!", show_alert=True)
-
-    # Обновляем сообщение карточки
-    uname = call.from_user.first_name or f"Игрок {uid}"
-    active = await get_user_active_buffs(uid)
-    text, kb = _format_buff_market_card(uid, uname, active)
-    try:
-        await call.message.edit_text(text, reply_markup=kb)
-    except Exception:
-        pass
-
-
-@router.callback_query(F.data == "buff:refresh")
-async def cb_buff_refresh(call: CallbackQuery):
-    await init_buffs_db()
     uid = call.from_user.id
     uname = call.from_user.first_name or f"Игрок {uid}"
-    active = await get_user_active_buffs(uid)
-    text, kb = _format_buff_market_card(uid, uname, active)
-    try:
-        await call.message.edit_text(text, reply_markup=kb)
-    except Exception:
-        pass
-    await call.answer("Витрина обновлена!")
+    now = int(time.time())
+    hour_seed = now // 3600
+
+    if action == "refresh":
+        active = await get_user_active_buffs(uid)
+        text, kb = await _format_buff_market_card(uid, uname, active)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return await call.answer("🔄 Витрина обновлена")
+
+    if action == "info":
+        buff_id = parts[2] if len(parts) > 2 else ""
+        if buff_id not in BUFF_BY_ID:
+            return await call.answer("❌ Буст не найден!", show_alert=True)
+        item = BUFF_BY_ID[buff_id]
+        stock_left, max_stock = await get_lot_stock(hour_seed, buff_id)
+        text, kb = _format_single_buff_card(item, stock_left, max_stock, uid)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return await call.answer()
+
+    if action == "buy":
+        buff_id = parts[2] if len(parts) > 2 else ""
+        if not is_market_open():
+            return await call.answer("🌙 Рынок бустов закрыт на ночь! Откроется в 10:00 утра по МСК.", show_alert=True)
+
+        if buff_id not in BUFF_BY_ID:
+            return await call.answer("❌ Буст не найден!", show_alert=True)
+
+        item = BUFF_BY_ID[buff_id]
+        stock_left, max_stock = await get_lot_stock(hour_seed, buff_id)
+        if stock_left <= 0:
+            return await call.answer("❌ Этот буст уже раскупили в текущем часе! Ждите следующего часа.", show_alert=True)
+
+        bal = await db.get_balance(uid)
+        if bal < item["price"]:
+            return await call.answer(
+                f"❌ Недостаточно грамм!\nНужно: {item['price']:,} 🌑\nУ вас: {bal:,} 🌑".replace(",", " "),
+                show_alert=True
+            )
+
+        # Списываем баланс и забираем 1 шт. из стока
+        ok_stock = await decrement_lot_stock(hour_seed, buff_id)
+        if not ok_stock:
+            return await call.answer("❌ Буст только что раскупили! Попробуйте другой.", show_alert=True)
+
+        await db.add_balance(uid, -item["price"], "buy_buff", buff_id)
+        await apply_buff(uid, buff_id)
+
+        eff_note = "🎲 1-10 XP за игру" if item["type"] == "game_xp" else f"x{item['multiplier']}"
+        await call.answer(
+            f"🎉 Успешно куплен буст: {item['name']} ({eff_note})!\nДлительность: {item['dur_text']}",
+            show_alert=True
+        )
+
+        active = await get_user_active_buffs(uid)
+        text, kb = await _format_buff_market_card(uid, uname, active)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return

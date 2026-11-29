@@ -2092,6 +2092,17 @@ async def add_balance(user_id: int, amount: int, action: str = "", meta: str = "
         amt = int(amount)
     except Exception:
         amt = 0
+
+    # Проверяем активный буст выигрыша в играх и казино (game_mult)
+    if amt > 0 and action and any(k in action for k in ("win", "game", "casino", "dice", "roulette")):
+        try:
+            from h_buff_market import get_user_buff_multiplier
+            g_mult = await get_user_buff_multiplier(user_id, "game_mult")
+            if g_mult > 1.0:
+                amt = int(round(amt * g_mult))
+        except Exception:
+            pass
+
     # Поддерживаем максимальный размер 64-битного целого числа SQLite (9 квинтиллионов)
     amt = max(-MAX_SQL_INT, min(MAX_SQL_INT, amt))
     await execute(
@@ -2890,6 +2901,19 @@ async def get_game_profile(user_id: int) -> dict:
 async def add_game_xp(user_id: int, xp_amount: int = 1, is_win: bool = False) -> tuple[int, bool]:
     """Начисляет игровой опыт и возвращает (новый_уровень, повысился_ли_уровень)."""
     await get_user(user_id)
+    # Проверяем буст игрового опыта: от 1 до 10 XP за игру вместо 1 XP
+    try:
+        now_ts = int(time.time())
+        active_xp = await fetchone(
+            "SELECT 1 FROM user_active_buffs WHERE user_id=? AND buff_type='game_xp' AND expires_at > ?",
+            (user_id, now_ts)
+        )
+        if active_xp:
+            import random
+            xp_amount = random.randint(1, 10)
+    except Exception:
+        pass
+
     win_add = 1 if is_win else 0
     row = await fetchone("SELECT xp FROM game_stats WHERE user_id=?", (user_id,))
     old_xp = int(row["xp"] or 0) if row else 0
@@ -3499,6 +3523,14 @@ async def claim_referral_milestones(user_id: int) -> int:
 
 
 async def add_user_snowflakes(user_id: int, amount: int) -> int:
+    if amount > 0:
+        try:
+            from h_buff_market import get_user_buff_multiplier
+            s_mult = await get_user_buff_multiplier(user_id, "snow_mult")
+            if s_mult > 1.0:
+                amount = int(round(amount * s_mult))
+        except Exception:
+            pass
     await execute("UPDATE users SET snowflakes = MAX(0, snowflakes + ?) WHERE user_id = ?", (amount, user_id))
     row = await fetchone("SELECT snowflakes FROM users WHERE user_id = ?", (user_id,))
     return int(row["snowflakes"]) if row else 0

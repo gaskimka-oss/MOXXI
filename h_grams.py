@@ -1363,7 +1363,8 @@ def _render_biz_menu(
     page: int = 1,
     user_biz_levels: dict[str, int] | None = None,
     user_name: str = "",
-    owner_id: int | None = None
+    owner_id: int | None = None,
+    expanded: bool = False
 ) -> tuple[str, InlineKeyboardMarkup]:
     lvl = prof["level"]
     now = int(time.time())
@@ -1373,8 +1374,7 @@ def _render_biz_menu(
 
     total_income_hour = 0
     accumulated_profit = 0
-    owned_lines = []
-    owned_keys = []
+    owned_items = []
 
     for k, info in BUSINESS_TYPES.items():
         cnt = user_biz.get(k, {}).get("count", 0)
@@ -1389,8 +1389,30 @@ def _render_biz_menu(
 
             total_income_hour += eff_inc
             accumulated_profit += profit
-            owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
-            owned_keys.append(k)
+            line = f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " ")
+            owned_items.append({
+                "key": k,
+                "info": info,
+                "lvl": biz_lvl,
+                "profit": profit,
+                "eff_inc": eff_inc,
+                "line": line
+            })
+
+    # Сортируем имущество по прибыльности (топ-бизнесы вверху)
+    owned_items.sort(key=lambda x: x["eff_inc"], reverse=True)
+    total_owned_count = len(owned_items)
+    owned_keys = [item["key"] for item in owned_items]
+
+    # Вариант 1 (Умный Топ-4)
+    if total_owned_count <= 4 or expanded:
+        owned_lines = [item["line"] for item in owned_items]
+        if expanded and total_owned_count > 4:
+            owned_lines.append(f"<i>(Показаны все {total_owned_count} предприятий)</i>")
+    else:
+        owned_lines = [item["line"] for item in owned_items[:4]]
+        remaining = total_owned_count - 4
+        owned_lines.append(f"• 🔽 <i>... и ещё {remaining} предприятий (нажмите кнопку ниже)</i>")
 
     main_biz = [(k, v) for k, v in BUSINESS_TYPES.items() if "id" in v]
     main_biz.sort(key=lambda x: x[1]["id"])
@@ -1425,7 +1447,7 @@ def _render_biz_menu(
         f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
         f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
         f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} 🪙</b>\n\n"
-        f"📦 <b>Ваше имущество:</b>\n{owned_txt}\n\n"
+        f"📦 <b>Ваше имущество ({total_owned_count} шт.):</b>\n{owned_txt}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"📊 <b>Каталог рынка (Страница {page}/{total_pages}):</b>\n\n"
         f"{market_txt}\n\n"
@@ -1435,6 +1457,18 @@ def _render_biz_menu(
     rows = [
         [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}:{oid}")],
     ]
+
+    # Кнопка сворачивания / разворачивания если предприятий больше 4
+    if total_owned_count > 4:
+        if expanded:
+            rows.append([
+                InlineKeyboardButton(text="🔼 Свернуть в Топ-4", callback_data=f"biz:collapse:{page}:{oid}")
+            ])
+        else:
+            rows.append([
+                InlineKeyboardButton(text=f"🔽 Развернуть все ({total_owned_count} шт.)", callback_data=f"biz:expand:{page}:{oid}")
+            ])
+
     if owned_keys:
         owned_btns = []
         for ok in owned_keys[:4]:
@@ -1469,8 +1503,9 @@ def _render_biz_menu(
         InlineKeyboardButton(text=f"📄 Стр. {page}/{total_pages}", callback_data=f"biz:refresh:{page}:{oid}"),
         InlineKeyboardButton(text="Вперёд ▶️", callback_data=f"biz:page:{next_p}:{oid}"),
     ])
+    my_title = f"🏢 Мои бизнесы ({total_owned_count})" if total_owned_count > 0 else "🏢 Мои бизнесы"
     rows.append([
-        InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:{page}:{oid}"),
+        InlineKeyboardButton(text=my_title, callback_data=f"biz:my:{page}:{oid}"),
         InlineKeyboardButton(text="🔄 Обновить рынок", callback_data=f"biz:refresh:{page}:{oid}")
     ])
     rows.append([
@@ -1647,16 +1682,21 @@ async def cb_business(call: CallbackQuery):
     uid = call.from_user.id
     uname = call.from_user.first_name or f"Игрок {uid}"
 
-    if action in ("page", "refresh"):
+    if action in ("page", "refresh", "expand", "collapse"):
+        expanded = (action == "expand")
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
         user_biz = await db.get_user_businesses(uid)
         user_levels = await db.get_user_business_levels(uid)
         prof = await db.get_game_profile(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid, expanded=expanded)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
             pass
+        if action == "expand":
+            return await call.answer("🔽 Список предприятий развёрнут")
+        elif action == "collapse":
+            return await call.answer("🔼 Свёрнуто в Топ-4")
         return await call.answer(f"📄 Страница {page}" if action == "page" else "🔄 Рынок обновлён")
 
     if action in ("home", "back_menu"):
