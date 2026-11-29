@@ -50,659 +50,10 @@ def c(n: int) -> str:
 g = c  # алиас для совместимости
 
 
-# ═══════════════ СПИСОК ПРЕДПРИЯТИЙ И НЕДВИЖИМОСТИ (50 ОБЪЕКТОВ) ═══════════════
-BUSINESS_TYPES: dict[str, dict] = {
-    "farm": {
-        "id": 1,
-        "name": "Ферма",
-        "emoji": "🌾",
-        "base_price": 5_000,
-        "income_per_hour": 16_666,
-        "income_per_min": 277,
-        "capacity_limit": 400_000,
-        "tax_rate": 0.02,
-        "req_lvl": 1,
-        "desc": "Выращивание урожая и органических культур",
-        "aliases": ["ферма", "ферму", "фермы", "farm", "1"]
-    },
-    "cafe": {
-        "id": 2,
-        "name": "Кофейня",
-        "emoji": "☕️",
-        "base_price": 10_000,
-        "income_per_hour": 33_333,
-        "income_per_min": 555,
-        "capacity_limit": 800_000,
-        "tax_rate": 0.02,
-        "req_lvl": 1,
-        "desc": "Уютное городское кафе со свежей выпечкой",
-        "aliases": ["кофейня", "кафе", "cafe", "2"]
-    },
-    "house": {
-        "id": 3,
-        "name": "Дом в аренду",
-        "emoji": "🏠",
-        "base_price": 50_000,
-        "income_per_hour": 83_333,
-        "income_per_min": 1_388,
-        "capacity_limit": 2_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 2,
-        "desc": "Сдача загородных коттеджей жильцам",
-        "aliases": ["дом", "дом в аренду", "коттедж", "аренда", "house", "3"]
-    },
-    "autoservice": {
-        "id": 4,
-        "name": "Автосервис",
-        "emoji": "🚗",
-        "base_price": 80_000,
-        "income_per_hour": 166_666,
-        "income_per_min": 2_777,
-        "capacity_limit": 4_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 2,
-        "desc": "Ремонт, тюнинг и обслуживание автомобилей",
-        "aliases": ["автосервис", "сервис", "сто", "авто", "autoservice", "4"]
-    },
-    "factory": {
-        "id": 5,
-        "name": "Завод",
-        "emoji": "🏭",
-        "base_price": 250_000,
-        "income_per_hour": 416_666,
-        "income_per_min": 6_944,
-        "capacity_limit": 10_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 3,
-        "desc": "Производство электроники и потребительских товаров",
-        "aliases": ["завод", "заводы", "фабрика", "factory", "5"]
-    },
-    "pizzeria": {
-        "id": 6,
-        "name": "Пиццерия",
-        "emoji": "🍕",
-        "base_price": 350_000,
-        "income_per_hour": 625_000,
-        "income_per_min": 10_416,
-        "capacity_limit": 15_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 3,
-        "desc": "Сеть неаполитанских пиццерий и доставка",
-        "aliases": ["пиццерия", "пицца", "pizzeria", "6"]
-    },
-    "mall": {
-        "id": 7,
-        "name": "Торговый центр",
-        "emoji": "🏢",
-        "base_price": 1_000_000,
-        "income_per_hour": 1_666_666,
-        "income_per_min": 27_777,
-        "capacity_limit": 40_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 4,
-        "desc": "Аренда бутиков, фудкортов и гипермаркетов",
-        "aliases": ["тц", "торговый центр", "бизнес-центр", "бц", "mall", "7"]
-    },
-    "port": {
-        "id": 8,
-        "name": "Порт",
-        "emoji": "🚢",
-        "base_price": 1_500_000,
-        "income_per_hour": 2_500_000,
-        "income_per_min": 41_666,
-        "capacity_limit": 60_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 4,
-        "desc": "Морские грузоперевозки и контейнерный терминал",
-        "aliases": ["порт", "морской порт", "доки", "port", "8"]
-    },
-    "mine": {
-        "id": 9,
-        "name": "Крипто-шахта",
-        "emoji": "⛏",
-        "base_price": 4_000_000,
-        "income_per_hour": 6_250_000,
-        "income_per_min": 104_166,
-        "capacity_limit": 150_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 5,
-        "desc": "Добыча редких кристаллов и крипто-руды",
-        "aliases": ["шахта", "шахту", "крипто-шахта", "криптошахта", "mine", "9"]
-    },
-    "skyscraper": {
-        "id": 10,
-        "name": "Небоскрёб",
-        "emoji": "🏙",
-        "base_price": 6_000_000,
-        "income_per_hour": 10_416_666,
-        "income_per_min": 173_611,
-        "capacity_limit": 250_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 5,
-        "desc": "Элитные пентхаусы и офисы международных корпораций",
-        "aliases": ["небоскрёб", "небоскреб", "башня", "сити", "skyscraper", "10"]
-    },
-    "power": {
-        "id": 11,
-        "name": "Электростанция",
-        "emoji": "⚡",
-        "base_price": 15_000_000,
-        "income_per_hour": 20_833_333,
-        "income_per_min": 347_222,
-        "capacity_limit": 500_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 6,
-        "desc": "Генерация энергии для крупнейших мегаполисов",
-        "aliases": ["станция", "электростанция", "аэс", "гэс", "power", "11"]
-    },
-    "airline": {
-        "id": 12,
-        "name": "Авиакомпания",
-        "emoji": "✈️",
-        "base_price": 20_000_000,
-        "income_per_hour": 31_250_000,
-        "income_per_min": 520_833,
-        "capacity_limit": 750_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 7,
-        "desc": "Флот пассажирских авиалайнеров и международные рейсы",
-        "aliases": ["авиа", "авиакомпания", "самолеты", "airline", "12"]
-    },
-    "rig": {
-        "id": 13,
-        "name": "Нефтяная вышка",
-        "emoji": "🛢",
-        "base_price": 50_000_000,
-        "income_per_hour": 62_500_000,
-        "income_per_min": 1_041_666,
-        "capacity_limit": 1_500_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 8,
-        "desc": "Добыча и переработка чёрного золота на шельфе",
-        "aliases": ["вышка", "вышку", "нефтяная вышка", "нефть", "rig", "13"]
-    },
-    "biolab": {
-        "id": 14,
-        "name": "Биолаборатория",
-        "emoji": "🧬",
-        "base_price": 70_000_000,
-        "income_per_hour": 91_666_666,
-        "income_per_min": 1_527_777,
-        "capacity_limit": 2_200_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 9,
-        "desc": "Разработка нанотехнологий и генной инженерии",
-        "aliases": ["био", "биолаб", "лаборатория", "биолаборатория", "biolab", "14"]
-    },
-    "space": {
-        "id": 15,
-        "name": "Космодром",
-        "emoji": "🚀",
-        "base_price": 180_000_000,
-        "income_per_hour": 208_333_333,
-        "income_per_min": 3_472_222,
-        "capacity_limit": 5_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 10,
-        "desc": "Запуск коммерческих шаттлов и научных ракет",
-        "aliases": ["космодром", "космос", "ракета", "space", "15"]
-    },
-    "starlink": {
-        "id": 16,
-        "name": "Спутниковая сеть",
-        "emoji": "🛰",
-        "base_price": 250_000_000,
-        "income_per_hour": 312_500_000,
-        "income_per_min": 5_208_333,
-        "capacity_limit": 7_500_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 11,
-        "desc": "Орбитальная группировка глобальной квантовой связи",
-        "aliases": ["спутники", "старлинк", "спутниковая сеть", "starlink", "16"]
-    },
-    "bank": {
-        "id": 17,
-        "name": "Банковский конгломерат",
-        "emoji": "🏦",
-        "base_price": 600_000_000,
-        "income_per_hour": 625_000_000,
-        "income_per_min": 10_416_666,
-        "capacity_limit": 15_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 12,
-        "desc": "Управление международными финансовыми потоками",
-        "aliases": ["банк", "банки", "конгломерат", "bank", "17"]
-    },
-    "moon": {
-        "id": 18,
-        "name": "Лунная база",
-        "emoji": "🪐",
-        "base_price": 800_000_000,
-        "income_per_hour": 833_333_333,
-        "income_per_min": 13_888_888,
-        "capacity_limit": 20_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 13,
-        "desc": "Добыча изотопа Гелий-3 в лунных кратерах",
-        "aliases": ["луна", "лунная база", "moon", "18"]
-    },
-    "orbital": {
-        "id": 19,
-        "name": "Орбитальная станция",
-        "emoji": "🛰",
-        "base_price": 2_000_000_000,
-        "income_per_hour": 1_666_666_666,
-        "income_per_min": 27_777_777,
-        "capacity_limit": 40_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 15,
-        "desc": "Космические исследования и верфи на околоземной орбите",
-        "aliases": ["орбиталка", "орбитальная станция", "orbital", "19"]
-    },
-    "asteroid": {
-        "id": 20,
-        "name": "Астероидный рудник",
-        "emoji": "☄️",
-        "base_price": 2_500_000_000,
-        "income_per_hour": 2_083_333_333,
-        "income_per_min": 34_722_222,
-        "capacity_limit": 50_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 16,
-        "desc": "Разработка платиновых жил в поясе астероидов",
-        "aliases": ["астероид", "астероидный рудник", "рудник", "asteroid", "20"]
-    },
-    "megacorp": {
-        "id": 21,
-        "name": "Межгалактическая корпорация",
-        "emoji": "💎",
-        "base_price": 6_000_000_000,
-        "income_per_hour": 4_166_666_666,
-        "income_per_min": 69_444_444,
-        "capacity_limit": 100_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 18,
-        "desc": "Владение торговыми путями через дальние звёздные сектора",
-        "aliases": ["корпорация", "межгалактическая корпорация", "мегакорп", "megacorp", "21"]
-    },
-    "dyson": {
-        "id": 22,
-        "name": "Сфера Дайсона",
-        "emoji": "🌌",
-        "base_price": 18_000_000_000,
-        "income_per_hour": 12_500_000_000,
-        "income_per_min": 208_333_333,
-        "capacity_limit": 300_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 22,
-        "desc": "Мегаструктура вокруг звезды для колоссальной выработки энергии",
-        "aliases": ["сфера дайсона", "дайсон", "сфера", "22"]
-    },
-    "mars_colony": {
-        "id": 23,
-        "name": "Колония на Марсе",
-        "emoji": "🪐",
-        "base_price": 50_000_000_000,
-        "income_per_hour": 33_333_333_333,
-        "income_per_min": 555_555_555,
-        "capacity_limit": 800_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 26,
-        "desc": "Терраформирование красной планеты и биокупола",
-        "aliases": ["марс", "колония на марсе", "колония", "mars", "23"]
-    },
-    "collider": {
-        "id": 24,
-        "name": "Термоядерный коллайдер",
-        "emoji": "⚛️",
-        "base_price": 140_000_000_000,
-        "income_per_hour": 83_333_333_333,
-        "income_per_min": 1_388_888_888,
-        "capacity_limit": 2_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 30,
-        "desc": "Синтез редчайших античастиц и бозонов массы",
-        "aliases": ["коллайдер", "термояд", "синтез", "collider", "24"]
-    },
-    "quantum_lab": {
-        "id": 25,
-        "name": "Квантовый биокомплекс",
-        "emoji": "🧬",
-        "base_price": 380_000_000_000,
-        "income_per_hour": 208_333_333_333,
-        "income_per_min": 3_472_222_222,
-        "capacity_limit": 5_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 35,
-        "desc": "Регенерация ДНК и квантовые нейрочипы",
-        "aliases": ["квант", "биокомплекс", "квантовый биокомплекс", "25"]
-    },
-    "star_fleet": {
-        "id": 26,
-        "name": "Флот Звёздных Разрушителей",
-        "emoji": "🛸",
-        "base_price": 1_000_000_000_000,
-        "income_per_hour": 500_000_000_000,
-        "income_per_min": 8_333_333_333,
-        "capacity_limit": 12_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 40,
-        "desc": "Космическая армада для защиты торговых гипер-маршрутов",
-        "aliases": ["флот", "разрушители", "армада", "звездный флот", "26"]
-    },
-    "stargate": {
-        "id": 27,
-        "name": "Звёздные врата Варпа",
-        "emoji": "🌠",
-        "base_price": 2_800_000_000_000,
-        "income_per_hour": 1_250_000_000_000,
-        "income_per_min": 20_833_333_333,
-        "capacity_limit": 30_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 45,
-        "desc": "Мгновенные гиперпространственные прыжки через парсеки",
-        "aliases": ["врата", "варп", "звездные врата", "stargate", "27"]
-    },
-    "black_hole": {
-        "id": 28,
-        "name": "Генератор Чёрных Дыр",
-        "emoji": "🌀",
-        "base_price": 7_500_000_000_000,
-        "income_per_hour": 3_333_333_333_333,
-        "income_per_min": 55_555_555_555,
-        "capacity_limit": 80_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 50,
-        "desc": "Добыча гравитационной энергии из горизонта событий",
-        "aliases": ["черная дыра", "генератор черных дыр", "гравитация", "28"]
-    },
-    "chrono_lab": {
-        "id": 29,
-        "name": "Хроно-лаборатория времени",
-        "emoji": "🔮",
-        "base_price": 20_000_000_000_000,
-        "income_per_hour": 8_333_333_333_333,
-        "income_per_min": 138_888_888_888,
-        "capacity_limit": 200_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 55,
-        "desc": "Манипуляции с квантовым потоком времени",
-        "aliases": ["хроно", "время", "хроно-лаборатория", "chrono", "29"]
-    },
-    "dark_matter": {
-        "id": 30,
-        "name": "Фабрика Тёмной материи",
-        "emoji": "💫",
-        "base_price": 50_000_000_000_000,
-        "income_per_hour": 20_833_333_333_333,
-        "income_per_min": 347_222_222_222,
-        "capacity_limit": 500_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 60,
-        "desc": "Конденсация тёмной материи для двигателей судного дня",
-        "aliases": ["темная материя", "фабрика темной материи", "материя", "30"]
-    },
-    "alliance": {
-        "id": 31,
-        "name": "Галактический Альянс",
-        "emoji": "🌌",
-        "base_price": 120_000_000_000_000,
-        "income_per_hour": 45_833_333_333_333,
-        "income_per_min": 763_888_888_888,
-        "capacity_limit": 1_100_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 65,
-        "desc": "Политический и торговый союз тысяч звёздных цивилизаций",
-        "aliases": ["альянс", "галактический альянс", "союз", "31"]
-    },
-    "quasar": {
-        "id": 32,
-        "name": "Звёздный кузнец квазаров",
-        "emoji": "☀️",
-        "base_price": 300_000_000_000_000,
-        "income_per_hour": 104_166_666_666_666,
-        "income_per_min": 1_736_111_111_111,
-        "capacity_limit": 2_500_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 70,
-        "desc": "Ковка звёздных ядер на ревущей мощи квазаров",
-        "aliases": ["квазар", "кузнец", "кузнец квазаров", "32"]
-    },
-    "singularity": {
-        "id": 33,
-        "name": "Энергостанция Сингулярности",
-        "emoji": "🕳",
-        "base_price": 800_000_000_000_000,
-        "income_per_hour": 250_000_000_000_000,
-        "income_per_min": 4_166_666_666_666,
-        "capacity_limit": 6_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 75,
-        "desc": "Абсолютная точка сжатия пространства и бесконечной тяги",
-        "aliases": ["сингулярность", "станция сингулярности", "33"]
-    },
-    "ring_worlds": {
-        "id": 34,
-        "name": "Мегаструктура «Кольцо Миров»",
-        "emoji": "🪐",
-        "base_price": 2_000_000_000_000_000,
-        "income_per_hour": 583_333_333_333_333,
-        "income_per_min": 9_722_222_222_222,
-        "capacity_limit": 14_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 80,
-        "desc": "Обитаемый монолитный пояс радиусом в миллионы километров",
-        "aliases": ["кольцо миров", "кольцо", "мегаструктура", "34"]
-    },
-    "mind_matrix": {
-        "id": 35,
-        "name": "Матрица Перерождения Разума",
-        "emoji": "🧬",
-        "base_price": 5_000_000_000_000_000,
-        "income_per_hour": 1_250_000_000_000_000,
-        "income_per_min": 20_833_333_333_333,
-        "capacity_limit": 30_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 85,
-        "desc": "Цифровое бессмертие и единое суперсознание вселенной",
-        "aliases": ["матрица", "разум", "матрица разума", "35"]
-    },
-    "supercluster": {
-        "id": 36,
-        "name": "Сверхскопление Мета-Вселенной",
-        "emoji": "🌌",
-        "base_price": 12_000_000_000_000_000,
-        "income_per_hour": 2_916_666_666_666_666,
-        "income_per_min": 48_611_111_111_111,
-        "capacity_limit": 70_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 90,
-        "desc": "Полный контроль над миллионами взаимосвязанных галактик",
-        "aliases": ["сверхскопление", "метавселенная", "мета", "36"]
-    },
-    "void_throne": {
-        "id": 37,
-        "name": "Трон Властелина Пространства",
-        "emoji": "👑",
-        "base_price": 30_000_000_000_000_000,
-        "income_per_hour": 6_250_000_000_000_000,
-        "income_per_min": 104_166_666_666_666,
-        "capacity_limit": 150_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 93,
-        "desc": "Центр управления законами физики и геометрии космоса",
-        "aliases": ["трон", "властелин", "трон пространства", "37"]
-    },
-    "multiverse_core": {
-        "id": 38,
-        "name": "Ядро Мультивселенной",
-        "emoji": "♾",
-        "base_price": 80_000_000_000_000_000,
-        "income_per_hour": 14_583_333_333_333_333,
-        "income_per_min": 243_055_555_555_555,
-        "capacity_limit": 350_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 96,
-        "desc": "Слияние параллельных измерений в единый поток ресурсов",
-        "aliases": ["ядро", "мультивселенная", "ядро мультивселенной", "38"]
-    },
-    "reality_forge": {
-        "id": 39,
-        "name": "Творец Реальностей",
-        "emoji": "🌠",
-        "base_price": 200_000_000_000_000_000,
-        "income_per_hour": 33_333_333_333_333_333,
-        "income_per_min": 555_555_555_555_555,
-        "capacity_limit": 800_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 98,
-        "desc": "Создание и уничтожение новых вселенных по щелчку пальцев",
-        "aliases": ["творец", "реальность", "творец реальностей", "39"]
-    },
-    "omniverse": {
-        "id": 40,
-        "name": "Омниверсум Создателя",
-        "emoji": "👑",
-        "base_price": 500_000_000_000_000_000,
-        "income_per_hour": 75_000_000_000_000_000,
-        "income_per_min": 1_250_000_000_000_000,
-        "capacity_limit": 1_800_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 100,
-        "desc": "Абсолютная вершина мироздания и вечной власти",
-        "aliases": ["омниверсум", "создатель", "абсолют", "40"]
-    },
-    "god_cradle": {
-        "id": 41,
-        "name": "Колыбель Богов",
-        "emoji": "🏛",
-        "base_price": 1_200_000_000_000_000_000,
-        "income_per_hour": 166_666_666_666_666_666,
-        "income_per_min": 2_777_777_777_777_777,
-        "capacity_limit": 4_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 250,
-        "desc": "Святилище сотворения сущностей высшего порядка",
-        "aliases": ["колыбель", "боги", "колыбель богов", "41"]
-    },
-    "quantum_absolute": {
-        "id": 42,
-        "name": "Квантовый Абсолют",
-        "emoji": "🔮",
-        "base_price": 3_000_000_000_000_000_000,
-        "income_per_hour": 375_000_000_000_000_000,
-        "income_per_min": 6_250_000_000_000_000,
-        "capacity_limit": 9_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 500,
-        "desc": "Управление всеми возможными квантовыми исходами вселенной",
-        "aliases": ["квант", "абсолют", "квантовый абсолют", "42"]
-    },
-    "hyper_ark": {
-        "id": 43,
-        "name": "Гипер-Ковчег Миров",
-        "emoji": "🛸",
-        "base_price": 8_000_000_000_000_000_000,
-        "income_per_hour": 916_666_666_666_666_666,
-        "income_per_min": 15_277_777_777_777_777,
-        "capacity_limit": 22_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 1000,
-        "desc": "Межгалактический флот колонизации бескрайних галактик",
-        "aliases": ["ковчег", "гипер-ковчег", "ковчег миров", "43"]
-    },
-    "world_engine": {
-        "id": 44,
-        "name": "Титанический Двигатель",
-        "emoji": "⚙️",
-        "base_price": 20_000_000_000_000_000_000,
-        "income_per_hour": 2_083_333_333_333_333_333,
-        "income_per_min": 34_722_222_222_222_222,
-        "capacity_limit": 50_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 2000,
-        "desc": "Терраформирование и сбор энергии целых звёздных скоплений",
-        "aliases": ["двигатель", "титан", "двигатель миров", "44"]
-    },
-    "chrono_singularity": {
-        "id": 45,
-        "name": "Хроно-Сингулярность",
-        "emoji": "⌛️",
-        "base_price": 50_000_000_000_000_000_000,
-        "income_per_hour": 4_583_333_333_333_333_333,
-        "income_per_min": 76_388_888_888_888_888,
-        "capacity_limit": 110_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 3500,
-        "desc": "Покорение временного континуума и добыча ресурсов из будущего",
-        "aliases": ["хроно", "сингулярность", "время", "45"]
-    },
-    "galactic_hive": {
-        "id": 46,
-        "name": "Галактический Сверхразум",
-        "emoji": "🧠",
-        "base_price": 120_000_000_000_000_000_000,
-        "income_per_hour": 10_000_000_000_000_000_000,
-        "income_per_min": 166_666_666_666_666_666,
-        "capacity_limit": 240_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 5000,
-        "desc": "Единая сеть искусственного интеллекта по управлению метагалактикой",
-        "aliases": ["сверхразум", "галактический разум", "разум", "46"]
-    },
-    "infinity_matrix": {
-        "id": 47,
-        "name": "Матрица Бесконечности",
-        "emoji": "💠",
-        "base_price": 300_000_000_000_000_000_000,
-        "income_per_hour": 22_500_000_000_000_000_000,
-        "income_per_min": 375_000_000_000_000_000,
-        "capacity_limit": 540_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 6500,
-        "desc": "Вычислительная сеть моделирования параллельных мультиверсов",
-        "aliases": ["матрица", "бесконечность", "матрица бесконечности", "47"]
-    },
-    "dark_nexus": {
-        "id": 48,
-        "name": "Нексус Тёмной Материи",
-        "emoji": "🌑",
-        "base_price": 800_000_000_000_000_000_000,
-        "income_per_hour": 54_166_666_666_666_666_666,
-        "income_per_min": 902_777_777_777_777_777,
-        "capacity_limit": 1_300_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 8000,
-        "desc": "Источник неисчерпаемой антиматерии и тёмной космической энергии",
-        "aliases": ["нексус", "тёмная материя", "нексус материи", "48"]
-    },
-    "primordial_supernova": {
-        "id": 49,
-        "name": "Сверхновая Первоздания",
-        "emoji": "💥",
-        "base_price": 2_000_000_000_000_000_000_000,
-        "income_per_hour": 125_000_000_000_000_000_000,
-        "income_per_min": 2_083_333_333_333_333_333,
-        "capacity_limit": 3_000_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 9200,
-        "desc": "Управляемый Большой Взрыв для генерации бесконечного богатства",
-        "aliases": ["сверхновая", "первоздание", "взрыв", "49"]
-    },
-    "architect_throne": {
-        "id": 50,
-        "name": "Трон Архитектора Реальности",
-        "emoji": "👑",
-        "base_price": 5_000_000_000_000_000_000_000,
-        "income_per_hour": 291_666_666_666_666_666_666,
-        "income_per_min": 4_861_111_111_111_111_111,
-        "capacity_limit": 7_000_000_000_000_000_000_000,
-        "tax_rate": 0.02,
-        "req_lvl": 10000,
-        "desc": "Престол истинного Творца всего сущего во всех временах и пространствах",
-        "aliases": ["трон", "архитектор", "трон архитектора", "50"]
-    },
-}
+# ═══════════════ СПИСОК ПРЕДПРИЯТИЙ И НЕДВИЖИМОСТИ (300 ОБЪЕКТОВ) ═══════════════
+from business_catalog import BUSINESS_TYPES, find_business_by_alias
+
+MAX_BIZ_LEVEL = 300  # Максимальный уровень улучшения каждого бизнеса (до 300 LVL)
 
 
 def get_business_tier(biz_key: str) -> str:
@@ -1311,7 +662,7 @@ def _format_single_biz_card(
     last_col = biz_data.get("last_collect", now)
     time_elapsed = max(0, now - last_col)
 
-    # 1/16 уровень (бонус +10% к доходу и ёмкости склада за каждый уровень)
+    # 1/300 уровень (бонус +10% к доходу и ёмкости склада за каждый уровень)
     lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
     effective_hour_inc = int(info.get("income_per_hour", 1000) * lvl_mult * buff_mult)
     effective_cap = int(info.get("capacity_limit", 10000) * lvl_mult)
@@ -1328,16 +679,16 @@ def _format_single_biz_card(
         f"👤 <b>Владелец:</b> {mention_id(uid, user_name)}",
         f"📅 <b>Куплен:</b> <code>{dt_str}</code>",
         f"⏰ <b>Владеете:</b> <b>{days}д {hours}ч</b>\n",
-        f"⭐ <b>Уровень:</b> <b>{biz_lvl}/16</b>",
+        f"⭐ <b>Уровень:</b> <b>{biz_lvl}/300</b>",
         f"📈 <b>Доход:</b> <code>+{effective_hour_inc:,} 🪙/час</code>",
         f"📊 <b>Налог:</b> 2.0% (<code>{tax_day:,} 🪙/день</code>)",
         f"📦 <b>Накоплено:</b> <code>{accumulated:,} / {effective_cap:,} 🪙</code>\n"
     ]
 
-    if biz_lvl < 16:
+    if biz_lvl < 300:
         lines.append(f"⬆️ <b>Улучшение:</b> <code>+{bonus_inc:,} 🪙/час</code> за <b>{upgrade_cost:,} 🪙</b>")
     else:
-        lines.append("👑 <b>Максимальный уровень улучшения достигнут (16/16)!</b>")
+        lines.append("👑 <b>Максимальный уровень улучшения достигнут (300/300)!</b>")
 
     card_text = "\n".join(lines).replace(",", " ")
 
@@ -1345,7 +696,7 @@ def _format_single_biz_card(
     kb_rows = [
         [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated:,} 🪙)".replace(",", " "), callback_data=f"biz:col_one:{biz_key}:{page}:{oid}")],
     ]
-    if biz_lvl < 16:
+    if biz_lvl < 300:
         kb_rows.append([
             InlineKeyboardButton(text=f"⬆️ Улучшить (+{bonus_inc:,}/ч за {upgrade_cost:,} 🪙)".replace(",", " "), callback_data=f"biz:upg_one:{biz_key}:{page}:{oid}")
         ])
@@ -1389,7 +740,7 @@ def _render_biz_menu(
 
             total_income_hour += eff_inc
             accumulated_profit += profit
-            line = f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " ")
+            line = f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/300 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " ")
             owned_items.append({
                 "key": k,
                 "info": info,
@@ -1498,10 +849,14 @@ def _render_biz_menu(
 
     prev_p = max(1, page - 1)
     next_p = min(total_pages, page + 1)
+    jump_prev = max(1, page - 5)
+    jump_next = min(total_pages, page + 5)
     rows.append([
-        InlineKeyboardButton(text="◀️ Назад", callback_data=f"biz:page:{prev_p}:{oid}"),
-        InlineKeyboardButton(text=f"📄 Стр. {page}/{total_pages}", callback_data=f"biz:refresh:{page}:{oid}"),
-        InlineKeyboardButton(text="Вперёд ▶️", callback_data=f"biz:page:{next_p}:{oid}"),
+        InlineKeyboardButton(text="⏪ -5", callback_data=f"biz:page:{jump_prev}:{oid}"),
+        InlineKeyboardButton(text="◀️", callback_data=f"biz:page:{prev_p}:{oid}"),
+        InlineKeyboardButton(text=f"📄 {page}/{total_pages}", callback_data=f"biz:refresh:{page}:{oid}"),
+        InlineKeyboardButton(text="▶️", callback_data=f"biz:page:{next_p}:{oid}"),
+        InlineKeyboardButton(text="+5 ⏩", callback_data=f"biz:page:{jump_next}:{oid}"),
     ])
     my_title = f"🏢 Мои бизнесы ({total_owned_count})" if total_owned_count > 0 else "🏢 Мои бизнесы"
     rows.append([
@@ -1616,7 +971,7 @@ async def cmd_collect_profit(message: Message, **kw):
 @router.message(Cmd("прокачать", "улучшить", "прокачать бизнес", "улучшить бизнес",
                     "апнуть", "апнуть бизнес", "прокачка", section=S,
                     usage="прокачать {бизнес}",
-                    desc="Прокачать уровень предприятия (до 16 LVL, +10% к доходу и складу)"))
+                    desc="Прокачать уровень предприятия (до 300 LVL, +10% к доходу и складу)"))
 async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw):
     if not await topic_ok(message):
         return
@@ -1626,7 +981,7 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
     parts = (args or "").strip().split()
     if not parts:
         return await message.reply(
-            "🏢 <b>Прокачка предприятий (до 16 LVL):</b>\n\n"
+            "🏢 <b>Прокачка предприятий (до 300 LVL):</b>\n\n"
             "Каждый уровень даёт <b>+10% к доходу в час</b> и вместимости склада!\n\n"
             "Формат: <code>прокачать [название/номер]</code>\n"
             "Пример: <code>прокачать ферма</code> · <code>прокачать кофейня</code> · <code>прокачать 1</code>\n\n"
@@ -1643,8 +998,8 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
         return await message.reply(f"❌ У вас нет предприятия {info['emoji']} <b>{info['name']}</b>!")
 
     cur_lvl = await db.get_business_level(uid, biz_key)
-    if cur_lvl >= 16:
-        return await message.reply(f"⭐ Предприятие {info['emoji']} <b>{info['name']}</b> уже достигло максимального 16 уровня!")
+    if cur_lvl >= 300:
+        return await message.reply(f"⭐ Предприятие {info['emoji']} <b>{info['name']}</b> уже достигло максимального 300 уровня!")
 
     upgrade_cost = int(info["base_price"] * 0.60 * cur_lvl)
     bal = await db.get_coins(uid)
@@ -1660,7 +1015,7 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
     new_cap = int(info["capacity_limit"] * (1.0 + 0.10 * cur_lvl))
     await message.reply(
         f"🎉 <b>Улучшение выполнено!</b>\n\n"
-        f"{info['emoji']} <b>{info['name']}</b> прокачан до <b>{cur_lvl+1}/16 LVL</b>!\n"
+        f"{info['emoji']} <b>{info['name']}</b> прокачан до <b>{cur_lvl+1}/300 LVL</b>!\n"
         f"📈 Новый доход: <code>+{new_inc:,} 🪙/час</code>\n"
         f"📦 Новый лимит склада: <code>{new_cap:,} 🪙</code>".replace(",", " ")
     )
@@ -1777,8 +1132,8 @@ async def cb_business(call: CallbackQuery):
             return await call.answer("У вас нет этого предприятия!", show_alert=True)
 
         biz_lvl = await db.get_business_level(uid, biz_key)
-        if biz_lvl >= 16:
-            return await call.answer("⭐ Максимальный 16 уровень уже достигнут!", show_alert=True)
+        if biz_lvl >= 300:
+            return await call.answer("⭐ Максимальный 300 уровень уже достигнут!", show_alert=True)
 
         upgrade_cost = int(info["base_price"] * 0.60 * biz_lvl)
         bal = await db.get_coins(uid)
@@ -1790,7 +1145,7 @@ async def cb_business(call: CallbackQuery):
             "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) ON CONFLICT(user_id, biz_key) DO UPDATE SET level=?",
             (uid, biz_key, biz_lvl + 1, biz_lvl + 1)
         )
-        await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/16 LVL!\nДоход и склад выросли на +10%!", show_alert=True)
+        await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/300 LVL!\nДоход и склад выросли на +10%!", show_alert=True)
 
         buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
         user_biz = await db.get_user_businesses(uid)
@@ -1822,7 +1177,7 @@ async def cb_business(call: CallbackQuery):
                 acc = min(eff_cap, int(eff_inc * (elapsed / 3600.0)))
                 tot_inc += eff_inc
                 tot_accum += acc
-                owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
+                owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/300 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
                 my_btns.append(InlineKeyboardButton(text=f"{info['emoji']} {info['name']}", callback_data=f"biz:card:{k}:{page}:{uid}"))
 
         owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
