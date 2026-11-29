@@ -950,7 +950,7 @@ async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
     # Бизнесы и пассивный доход
     user_biz = await db.get_user_businesses(uid)
     total_biz = sum(b["count"] for b in user_biz.values())
-    income_min = sum(user_biz[k]["count"] * BUSINESS_TYPES[k]["income_per_min"] for k in user_biz if k in BUSINESS_TYPES)
+    income_hour = sum(user_biz[k]["count"] * BUSINESS_TYPES[k]["income_per_hour"] for k in user_biz if k in BUSINESS_TYPES)
 
     # Проверка защиты мешка
     hide_left = await db.cooldown_left(uid, "bag_hidden", 5 * 3600)
@@ -977,7 +977,7 @@ async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
         f"📊 Прогресс: <code>[{bar}]</code> {pct}%\n"
         f"🎲 Сыграно игр: <b>{prof['games_played']}</b> (побед: {prof['games_won']})\n\n"
         f"🏢 <b>Предприятия:</b> <b>{total_biz} шт.</b>\n"
-        f"💵 Доход: <b>+{income_min:,} 🌑/мин</b>\n"
+        f"💵 Доход: <b>+{income_hour:,} 🌑/час</b>\n"
         f"🔒 Мешок: <b>{bag_status}</b>\n\n"
         f"{bonus_line}\n"
         f"💡 <i>Команды:</i> <code>бизнесы</code> · <code>игры</code> · <code>скрыть мешок</code> · <code>купить снежинки</code>"
@@ -986,10 +986,10 @@ async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🎁 Забрать бонус", callback_data="gram:daily_claim"),
-            InlineKeyboardButton(text="💰 Собрать прибыль", callback_data="biz:collect")
+            InlineKeyboardButton(text="💰 Собрать прибыль", callback_data=f"biz:collect:1:{uid}")
         ],
         [
-            InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data="biz:menu"),
+            InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
             InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu")
         ],
         [
@@ -1110,7 +1110,7 @@ async def cb_gram_daily_claim(call: CallbackQuery):
     try:
         user_biz = await db.get_user_businesses(uid)
         total_biz = sum(b["count"] for b in user_biz.values())
-        income_min = sum(user_biz[k]["count"] * BUSINESS_TYPES[k]["income_per_min"] for k in user_biz if k in BUSINESS_TYPES)
+        income_hour = sum(user_biz[k]["count"] * BUSINESS_TYPES[k]["income_per_hour"] for k in user_biz if k in BUSINESS_TYPES)
         prof = await db.get_game_profile(uid)
         lvl = prof["level"]
         xp = prof["xp"]
@@ -1134,7 +1134,7 @@ async def cb_gram_daily_claim(call: CallbackQuery):
             f"📊 Прогресс: <code>[{bar}]</code> {pct}%\n"
             f"🎲 Сыграно игр: <b>{prof['games_played']}</b> (побед: {prof['games_won']})\n\n"
             f"🏢 <b>Предприятия:</b> <b>{total_biz} шт.</b>\n"
-            f"💵 Доход: <b>+{income_min:,} 🌑/мин</b>\n"
+            f"💵 Доход: <b>+{income_hour:,} 🌑/час</b>\n"
             f"🔒 Мешок: <b>{bag_status}</b>\n\n"
             f"{bonus_line}\n"
             f"💡 <i>Команды:</i> <code>бизнесы</code> · <code>игры</code> · <code>скрыть мешок</code>"
@@ -1142,10 +1142,10 @@ async def cb_gram_daily_claim(call: CallbackQuery):
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [
                 InlineKeyboardButton(text="🎁 Забрать бонус", callback_data="gram:daily_claim"),
-                InlineKeyboardButton(text="💰 Собрать прибыль", callback_data="biz:collect")
+                InlineKeyboardButton(text="💰 Собрать прибыль", callback_data=f"biz:collect:1:{uid}")
             ],
             [
-                InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data="biz:menu"),
+                InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
                 InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu")
             ]
         ])
@@ -1293,7 +1293,8 @@ def _format_single_biz_card(
     biz_data: dict,
     biz_lvl: int,
     buff_mult: float = 1.0,
-    page: int = 1
+    page: int = 1,
+    owner_id: int | None = None
 ) -> tuple[str, InlineKeyboardMarkup]:
     """Карточка отдельного предприятия игрока по концепту накопителя прибыли."""
     from datetime import datetime, timezone, timedelta
@@ -1340,15 +1341,16 @@ def _format_single_biz_card(
 
     card_text = "\n".join(lines).replace(",", " ")
 
+    oid = owner_id or uid
     kb_rows = [
-        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated:,} 🪙)".replace(",", " "), callback_data=f"biz:col_one:{biz_key}:{page}")],
+        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated:,} 🪙)".replace(",", " "), callback_data=f"biz:col_one:{biz_key}:{page}:{oid}")],
     ]
     if biz_lvl < 16:
         kb_rows.append([
-            InlineKeyboardButton(text=f"⬆️ Улучшить (+{bonus_inc:,}/ч за {upgrade_cost:,} 🪙)".replace(",", " "), callback_data=f"biz:upg_one:{biz_key}:{page}")
+            InlineKeyboardButton(text=f"⬆️ Улучшить (+{bonus_inc:,}/ч за {upgrade_cost:,} 🪙)".replace(",", " "), callback_data=f"biz:upg_one:{biz_key}:{page}:{oid}")
         ])
     kb_rows.append([
-        InlineKeyboardButton(text="◀️ Назад в каталог бизнесов", callback_data=f"biz:page:{page}")
+        InlineKeyboardButton(text="◀️ Назад в каталог бизнесов", callback_data=f"biz:page:{page}:{oid}")
     ])
 
     return card_text, InlineKeyboardMarkup(inline_keyboard=kb_rows)
@@ -1359,12 +1361,15 @@ def _render_biz_menu(
     user_biz: dict[str, dict],
     prof: dict,
     page: int = 1,
-    user_biz_levels: dict[str, int] | None = None
+    user_biz_levels: dict[str, int] | None = None,
+    user_name: str = "",
+    owner_id: int | None = None
 ) -> tuple[str, InlineKeyboardMarkup]:
     lvl = prof["level"]
     now = int(time.time())
     if user_biz_levels is None:
         user_biz_levels = {}
+    oid = owner_id or uid
 
     total_income_hour = 0
     accumulated_profit = 0
@@ -1413,8 +1418,10 @@ def _render_biz_menu(
     owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
     market_txt = "\n\n".join(market_lines)
 
+    user_disp = mention_id(uid, user_name) if user_name else f"<b>Игрок {uid}</b>"
     text = (
         f"🏢 <b>РЫНОК БИЗНЕСОВ И ИМУЩЕСТВА</b> 📈\n\n"
+        f"👤 <b>Владелец меню:</b> {user_disp}\n"
         f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
         f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
         f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} 🪙</b>\n\n"
@@ -1426,13 +1433,13 @@ def _render_biz_menu(
     ).replace(",", " ")
 
     rows = [
-        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}")],
+        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}:{oid}")],
     ]
     if owned_keys:
         owned_btns = []
         for ok in owned_keys[:4]:
             ob = BUSINESS_TYPES[ok]
-            owned_btns.append(InlineKeyboardButton(text=f"⚙️ {ob['emoji']} {ob['name'][:10]}", callback_data=f"biz:card:{ok}:{page}"))
+            owned_btns.append(InlineKeyboardButton(text=f"⚙️ {ob['emoji']} {ob['name'][:10]}", callback_data=f"biz:card:{ok}:{page}:{oid}"))
         if len(owned_btns) <= 2:
             rows.append(owned_btns)
         else:
@@ -1444,36 +1451,36 @@ def _render_biz_menu(
         k1, b1 = page_biz[i]
         b1_owned = user_biz.get(k1, {}).get("count", 0) > 0
         btn1_text = f"⚙️ {b1['name'][:11]}" if b1_owned else f"{b1['emoji']} {b1['name'][:11]}"
-        btn1_cb = f"biz:card:{k1}:{page}" if b1_owned else f"biz:buy:{k1}:{page}"
+        btn1_cb = f"biz:card:{k1}:{page}:{oid}" if b1_owned else f"biz:buy:{k1}:{page}:{oid}"
         row.append(InlineKeyboardButton(text=btn1_text, callback_data=btn1_cb))
 
         if i + 1 < len(page_biz):
             k2, b2 = page_biz[i + 1]
             b2_owned = user_biz.get(k2, {}).get("count", 0) > 0
             btn2_text = f"⚙️ {b2['name'][:11]}" if b2_owned else f"{b2['emoji']} {b2['name'][:11]}"
-            btn2_cb = f"biz:card:{k2}:{page}" if b2_owned else f"biz:buy:{k2}:{page}"
+            btn2_cb = f"biz:card:{k2}:{page}:{oid}" if b2_owned else f"biz:buy:{k2}:{page}:{oid}"
             row.append(InlineKeyboardButton(text=btn2_text, callback_data=btn2_cb))
         rows.append(row)
 
     prev_p = max(1, page - 1)
     next_p = min(total_pages, page + 1)
     rows.append([
-        InlineKeyboardButton(text="◀️ Назад", callback_data=f"biz:page:{prev_p}"),
-        InlineKeyboardButton(text=f"📄 Стр. {page}/{total_pages}", callback_data=f"biz:refresh:{page}"),
-        InlineKeyboardButton(text="Вперёд ▶️", callback_data=f"biz:page:{next_p}"),
+        InlineKeyboardButton(text="◀️ Назад", callback_data=f"biz:page:{prev_p}:{oid}"),
+        InlineKeyboardButton(text=f"📄 Стр. {page}/{total_pages}", callback_data=f"biz:refresh:{page}:{oid}"),
+        InlineKeyboardButton(text="Вперёд ▶️", callback_data=f"biz:page:{next_p}:{oid}"),
     ])
     rows.append([
-        InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:{page}"),
-        InlineKeyboardButton(text="🔄 Обновить рынок", callback_data=f"biz:refresh:{page}")
+        InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:{page}:{oid}"),
+        InlineKeyboardButton(text="🔄 Обновить рынок", callback_data=f"biz:refresh:{page}:{oid}")
     ])
     rows.append([
-        InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data="biz:home")
+        InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data=f"biz:home:{oid}")
     ])
 
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-@router.message(Cmd("бизнесы", "бизнес", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
+@router.message(Cmd("бизнесы", "бизнес", "б", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
                     usage="бизнесы [название]", desc="Рынок предприятий, карточка бизнеса и сбор прибыли"))
 async def cmd_businesses(message: Message, args: str = "", **kw):
     if not await topic_ok(message):
@@ -1482,6 +1489,7 @@ async def cmd_businesses(message: Message, args: str = "", **kw):
     await _ensure_start(uid)
     user_biz = await db.get_user_businesses(uid)
     user_levels = await db.get_user_business_levels(uid)
+    uname = message.from_user.first_name or f"Игрок {uid}"
 
     q = (args or "").strip().lower()
     if q:
@@ -1489,12 +1497,11 @@ async def cmd_businesses(message: Message, args: str = "", **kw):
         if biz_key and biz_key in user_biz and user_biz[biz_key]["count"] > 0:
             biz_lvl = user_levels.get(biz_key, 1)
             buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
-            uname = message.from_user.first_name or f"Игрок {uid}"
-            text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult)
+            text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, owner_id=uid)
             return await message.reply(text, reply_markup=kb)
 
     prof = await db.get_game_profile(uid)
-    text, kb = _render_biz_menu(uid, user_biz, prof, user_biz_levels=user_levels)
+    text, kb = _render_biz_menu(uid, user_biz, prof, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
     await message.reply(text, reply_markup=kb)
 
 
@@ -1514,7 +1521,7 @@ async def cmd_single_biz_shortcut(message: Message, **kw):
         biz_lvl = await db.get_business_level(uid, biz_key)
         buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
         uname = message.from_user.first_name or f"Игрок {uid}"
-        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult)
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, owner_id=uid)
         return await message.reply(text, reply_markup=kb)
     else:
         buy_p, trend = get_market_price(biz_key, is_sell=False)
@@ -1626,16 +1633,26 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
 
 @router.callback_query(F.data.startswith("biz:"))
 async def cb_business(call: CallbackQuery):
-    uid = call.from_user.id
     parts = call.data.split(":")
     action = parts[1] if len(parts) > 1 else ""
+
+    # Проверка владельца меню: доступно только тому, кто вызвал команду б / бизнесы
+    owner_id = None
+    if len(parts) >= 3 and parts[-1].isdigit():
+        owner_id = int(parts[-1])
+
+    if owner_id and call.from_user.id != owner_id:
+        return await call.answer("⛔️ Это не ваше меню бизнеса! Откройте своё командой «б» или «бизнесы».", show_alert=True)
+
+    uid = call.from_user.id
+    uname = call.from_user.first_name or f"Игрок {uid}"
 
     if action in ("page", "refresh"):
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
         user_biz = await db.get_user_businesses(uid)
         user_levels = await db.get_user_business_levels(uid)
         prof = await db.get_game_profile(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1664,8 +1681,7 @@ async def cb_business(call: CallbackQuery):
             return await call.answer("У вас нет этого предприятия!", show_alert=True)
         biz_lvl = await db.get_business_level(uid, biz_key)
         buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
-        uname = call.from_user.first_name or f"Игрок {uid}"
-        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page)
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1702,8 +1718,7 @@ async def cb_business(call: CallbackQuery):
 
         # Перерисовываем карточку
         user_biz = await db.get_user_businesses(uid)
-        uname = call.from_user.first_name or f"Игрок {uid}"
-        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page)
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1738,9 +1753,8 @@ async def cb_business(call: CallbackQuery):
         await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/16 LVL!\nДоход и склад выросли на +10%!", show_alert=True)
 
         buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
-        uname = call.from_user.first_name or f"Игрок {uid}"
         user_biz = await db.get_user_businesses(uid)
-        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl + 1, buff_mult, page=page)
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl + 1, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1769,7 +1783,7 @@ async def cb_business(call: CallbackQuery):
                 tot_inc += eff_inc
                 tot_accum += acc
                 owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
-                my_btns.append(InlineKeyboardButton(text=f"{info['emoji']} {info['name']}", callback_data=f"biz:card:{k}:{page}"))
+                my_btns.append(InlineKeyboardButton(text=f"{info['emoji']} {info['name']}", callback_data=f"biz:card:{k}:{page}:{uid}"))
 
         owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
         txt = (
@@ -1782,12 +1796,12 @@ async def cb_business(call: CallbackQuery):
         ).replace(",", " ")
 
         kb_grid = [
-            [InlineKeyboardButton(text=f"💰 Собрать всё (+{tot_accum:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}")],
+            [InlineKeyboardButton(text=f"💰 Собрать всё (+{tot_accum:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}:{uid}")],
         ]
         for i in range(0, len(my_btns), 2):
             kb_grid.append(my_btns[i:i+2])
-        kb_grid.append([InlineKeyboardButton(text="◀️ Назад в каталог", callback_data=f"biz:page:{page}")])
-        kb_grid.append([InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data="biz:home")])
+        kb_grid.append([InlineKeyboardButton(text="◀️ Назад в каталог", callback_data=f"biz:page:{page}:{uid}")])
+        kb_grid.append([InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data=f"biz:home:{uid}")])
 
         try:
             await call.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_grid))
@@ -1831,7 +1845,7 @@ async def cb_business(call: CallbackQuery):
 
         user_biz = await db.get_user_businesses(uid)
         prof = await db.get_game_profile(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1849,7 +1863,14 @@ async def cb_business(call: CallbackQuery):
             return await call.answer(f"🔒 Требуется {info['req_lvl']} LVL!", show_alert=True)
         user_biz = await db.get_user_businesses(uid)
         if user_biz.get(biz_key, {}).get("count", 0) >= 1:
-            return await call.answer(f"⚠️ Вы уже владеете «{info['name']}»! Открываю карточку...", show_alert=True)
+            biz_lvl = await db.get_business_level(uid, biz_key)
+            buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+            text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page, owner_id=uid)
+            try:
+                await call.message.edit_text(text, reply_markup=kb)
+            except Exception:
+                pass
+            return await call.answer(f"⚠️ Вы уже владеете «{info['name']}»! Открыта карточка.", show_alert=True)
 
         buy_p, _ = get_market_price(biz_key, is_sell=False)
         bal = await db.get_coins(uid)
@@ -1866,7 +1887,7 @@ async def cb_business(call: CallbackQuery):
         await call.answer(f"🎉 Куплено: {info['name']}!", show_alert=True)
         user_biz = await db.get_user_businesses(uid)
         user_levels = await db.get_user_business_levels(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
