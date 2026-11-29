@@ -1468,11 +1468,12 @@ async def cb_businesses(call: CallbackQuery):
 
 # ═══════════════ БИЗНЕС-АУКЦИОНЫ В ЧАТЕ ═══════════════
 class ChatAuction:
-    def __init__(self, chat_id: int, biz_key: str, start_bid: int, duration_sec: int = 600):
+    def __init__(self, chat_id: int, biz_key: str, start_bid: int, duration_sec: int = 900, tier_name: str = "Обычный"):
         self.chat_id = chat_id
         self.biz_key = biz_key
         self.start_bid = start_bid
         self.current_bid = start_bid
+        self.tier_name = tier_name
         self.has_bids = False
         self.highest_bidder_id: int | None = None
         self.highest_bidder_name: str | None = None
@@ -1495,6 +1496,9 @@ def _render_auction_card(auc: ChatAuction) -> tuple[str, InlineKeyboardMarkup]:
 
     now = int(time.time())
     left_sec = max(0, auc.end_ts - now)
+    mins = left_sec // 60
+    secs = left_sec % 60
+    time_str = f"{mins} мин. {secs:02d} сек." if mins > 0 else f"{secs} сек."
 
     if auc.has_bids and auc.highest_bidder_id:
         leader_str = f"👑 {mention_id(auc.highest_bidder_id, auc.highest_bidder_name or 'Игрок')} (<b>{c(auc.current_bid)}</b>)"
@@ -1506,14 +1510,15 @@ def _render_auction_card(auc: ChatAuction) -> tuple[str, InlineKeyboardMarkup]:
     step3 = max(1000, int(auc.current_bid * 0.35))
 
     text = (
-        f"🏛 <b>БИЗНЕС-АУКЦИОН В ЧАТЕ!</b> 🔨\n"
-        f"✦ ══ • ⊰ 💎 🏢 ⚡️ 🛰 🚀 🏦 ⊱ • ══ ✦\n\n"
-        f"📦 <b>Выставленный лот:</b> {emoji} <b>{name}</b>\n"
+        f"🏛 ══ 🔨 ══ 🏢 <b>ГОСУДАРСТВЕННЫЙ БИЗНЕС-АУКЦИОН</b> 🏢 ══ 🔨 ══ 🏛\n\n"
+        f"📦 <b>Выставленный лот:</b> {emoji} <b>{name}</b> ({auc.tier_name})\n"
         f"🏷 <b>Рыночная цена:</b> <b>{c(base)}</b>\n"
         f"💵 <b>Пассивный доход:</b> <code>+{income:,} 🌑/мин</code>\n\n"
         f"💰 <b>Текущая ставка:</b> <b>{c(auc.current_bid)}</b>\n"
         f"👤 <b>Лидер аукциона:</b> {leader_str}\n"
-        f"⏳ <b>До завершения торгов:</b> <b>{left_sec} сек.</b>\n\n"
+        f"⏳ <b>До завершения торгов:</b> <b>{time_str}</b>\n\n"
+        f"⚠️ <b>Антимонопольное правило:</b> <i>у одного игрока может быть максимум 1 бизнес каждой фирмы!</i>\n"
+        f"┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
         f"💡 <i>Перебить ставку:</i> напишите <code>ставка [сумма]</code>\n"
         f"<i>(например, <code>ставка {auc.current_bid + step1}</code>) или нажмите кнопки ниже:</i>"
     )
@@ -1651,9 +1656,16 @@ async def start_chat_auction(bot: Bot, chat_id: int, biz_key: str | None = None,
     start_bid = max(100, int(info["base_price"] * 0.40))
 
     if thread_id is None:
-        thread_id = await get_gram_topic(chat_id)
+        t_val = await get_gram_topic(chat_id)
+        try:
+            thread_id = int(t_val) if t_val and int(t_val) > 1 else None
+        except Exception:
+            thread_id = None
+    elif isinstance(thread_id, int) and thread_id <= 1:
+        thread_id = None
 
-    auc = ChatAuction(chat_id=chat_id, biz_key=biz_key, start_bid=start_bid, duration_sec=600, tier_name=tier_label)
+    # Длительность аукциона: ровно 15 минут (900 секунд)
+    auc = ChatAuction(chat_id=chat_id, biz_key=biz_key, start_bid=start_bid, duration_sec=900, tier_name=tier_label)
     auc.thread_id = thread_id
     _active_auctions[chat_id] = auc
 
@@ -1682,7 +1694,11 @@ async def place_auction_bid(bot: Bot, chat_id: int, user_id: int, user_name: str
     have_count = user_biz.get(auc.biz_key, {}).get("count", 0)
     if have_count > 0:
         info = BUSINESS_TYPES.get(auc.biz_key, {})
-        return False, f"❌ У вас уже есть {info.get('emoji', '🏢')} <b>{info.get('name', 'это предприятие')}</b> ({have_count} шт.)!\nНа аукционе можно бороться только за те предприятия, которых у вас ещё нет."
+        return False, (
+            f"❌ <b>Ставка отклонена!</b>\n"
+            f"У вас уже есть {info.get('emoji', '🏢')} <b>{info.get('name', 'это предприятие')}</b> ({have_count} шт.)!\n\n"
+            f"📜 <i>Антимонопольный закон MOXXI: разрешено иметь только 1 предприятие каждой фирмы. Боритесь за другие лоты!</i>"
+        )
 
     now = int(time.time())
     if now >= auc.end_ts:
@@ -1740,13 +1756,13 @@ async def auction_schedule_worker(bot: Bot):
                 if cid in _active_auctions:
                     continue
 
-                int_hours_str = await db.get_setting(cid, "auction_interval", "3")
+                int_hours_str = await db.get_setting(cid, "auction_interval", "4")
                 if int_hours_str in ("0", "выкл", "off", "disable"):
                     continue
                 try:
                     int_hours = max(1, int(int_hours_str))
                 except Exception:
-                    int_hours = 3
+                    int_hours = 4
 
                 interval_sec = int_hours * 3600
                 last_auc_str = await db.get_setting(cid, "last_auction_ts", "0")
@@ -1817,10 +1833,10 @@ async def cmd_business_auction(message: Message, bot: Bot, args: str = "", **kw)
             await db.set_setting(message.chat.id, "auction_interval", str(h))
             return await message.reply(f"✅ Интервал авто-аукционов установлен: <b>каждые {h} ч.</b>")
         else:
-            cur = await db.get_setting(message.chat.id, "auction_interval", "3")
+            cur = await db.get_setting(message.chat.id, "auction_interval", "4")
             return await message.reply(
                 f"⚙️ Текущий интервал авто-аукционов: <b>{cur} ч.</b>\n"
-                f"Изменить: <code>аукцион интервал 2</code> (каждые 2 часа) или <code>аукцион интервал выкл</code>"
+                f"Изменить: <code>аукцион интервал 4</code> (каждые 4 часа) или <code>аукцион интервал выкл</code>"
             )
 
     auc = _active_auctions.get(message.chat.id)
@@ -1828,7 +1844,7 @@ async def cmd_business_auction(message: Message, bot: Bot, args: str = "", **kw)
         text, kb = _render_auction_card(auc)
         return await message.reply(text, reply_markup=kb)
     else:
-        cur_int = await db.get_setting(message.chat.id, "auction_interval", "3")
+        cur_int = await db.get_setting(message.chat.id, "auction_interval", "4")
         int_desc = f"каждые {cur_int} ч." if cur_int != "0" else "отключен (запуск вручную)"
         return await message.reply(
             f"🏛 <b>БИЗНЕС-АУКЦИОН ЧАТА</b> 🔨\n\n"
