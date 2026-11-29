@@ -51,7 +51,7 @@ def level_of(xp: int) -> tuple[int, str, int, int]:
     return idx + 1, title, cur_need, nxt
 
 
-MAX_MONEY = 9_223_372_036_854_775_807  # Максимальное 64-битное число (9.22 квинтиллиона)
+MAX_MONEY = 10**300  # Фактически бесконечный максимум баланса (гугол в кубе)
 
 
 def parse_amount(text: str, balance: int, minimum: int = 1) -> Optional[int]:

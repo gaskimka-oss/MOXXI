@@ -312,6 +312,7 @@ CREATE TABLE IF NOT EXISTS user_businesses (
     biz_key TEXT NOT NULL,
     count INTEGER NOT NULL DEFAULT 0,
     last_collect INTEGER NOT NULL DEFAULT 0,
+    purchased_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, biz_key)
 );
 
@@ -2911,22 +2912,28 @@ async def add_game_xp(user_id: int, xp_amount: int = 1, is_win: bool = False) ->
 
 # --- Предприятия и имущество за Кометы ---------------------------------
 async def get_user_businesses(user_id: int) -> dict[str, dict]:
-    """Возвращает {biz_key: {'count': count, 'last_collect': last_collect}}."""
-    rows = await fetchall("SELECT biz_key, count, last_collect FROM user_businesses WHERE user_id=? AND count > 0", (user_id,))
+    """Возвращает {biz_key: {'count': count, 'last_collect': last_collect, 'purchased_at': purchased_at}}."""
+    rows = await fetchall("SELECT biz_key, count, last_collect, COALESCE(purchased_at, 0) as purchased_at FROM user_businesses WHERE user_id=? AND count > 0", (user_id,))
     res = {}
     for r in rows:
-        res[r["biz_key"]] = {"count": int(r["count"]), "last_collect": int(r["last_collect"] or 0)}
+        p_at = int(r["purchased_at"] or 0)
+        l_col = int(r["last_collect"] or 0)
+        res[r["biz_key"]] = {
+            "count": int(r["count"]),
+            "last_collect": l_col,
+            "purchased_at": p_at if p_at > 0 else (l_col if l_col > 0 else int(time.time()))
+        }
     return res
 
 
 async def change_user_business(user_id: int, biz_key: str, count_delta: int) -> int:
     now = int(time.time())
-    row = await fetchone("SELECT count, last_collect FROM user_businesses WHERE user_id=? AND biz_key=?", (user_id, biz_key))
+    row = await fetchone("SELECT count, last_collect, COALESCE(purchased_at, 0) as purchased_at FROM user_businesses WHERE user_id=? AND biz_key=?", (user_id, biz_key))
     if not row:
         new_cnt = max(0, count_delta)
         if new_cnt > 0:
-            await execute("INSERT INTO user_businesses (user_id, biz_key, count, last_collect) VALUES (?, ?, ?, ?)",
-                          (user_id, biz_key, new_cnt, now))
+            await execute("INSERT INTO user_businesses (user_id, biz_key, count, last_collect, purchased_at) VALUES (?, ?, ?, ?, ?)",
+                          (user_id, biz_key, new_cnt, now, now))
         try:
             await conn().execute("PRAGMA wal_checkpoint(PASSIVE)")
         except Exception:

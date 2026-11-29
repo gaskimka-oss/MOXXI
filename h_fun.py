@@ -315,7 +315,7 @@ async def _bet_of(message: Message, raw: str) -> int | None:
         pass
     u = await db.get_user(message.from_user.id)
     raw_str = (raw or "").strip()
-    limit_max = 50_000_000  # Максимальная ставка в казино 50 000 000
+    limit_max = MAX_BET  # Бесконечный максимум ставок (10**300)
     bet = parse_amount(raw, u["balance"], MIN_BET)
     if not raw_str:
         from h_webapp import _get_webapp_kb

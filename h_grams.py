@@ -32,7 +32,7 @@ COINS = COIN
 COMET = COIN
 GRAM = COIN  # алиас для совместимости
 MIN_BET = 100
-MAX_BET = 10**72  # Астрономический лимит ставок
+MAX_BET = 10**300  # Фактически бесконечный лимит ставок
 DAILY_COINS = 2_500
 DAILY_COMETS = DAILY_COINS
 DAILY_GRAMS = DAILY_COINS
@@ -50,421 +50,672 @@ def c(n: int) -> str:
 g = c  # алиас для совместимости
 
 
-# ═══════════════ СПИСОК ПРЕДПРИЯТИЙ И НЕДВИЖИМОСТИ (30 ОБЪЕКТОВ ДО 100 LVL) ═══════════════
+# ═══════════════ СПИСОК ПРЕДПРИЯТИЙ И НЕДВИЖИМОСТИ (50 ОБЪЕКТОВ) ═══════════════
 BUSINESS_TYPES: dict[str, dict] = {
     "farm": {
         "id": 1,
         "name": "Ферма",
         "emoji": "🌾",
         "base_price": 5_000,
-        "income_per_min": 1,
+        "income_per_hour": 16_666,
+        "income_per_min": 277,
+        "capacity_limit": 400_000,
+        "tax_rate": 0.02,
         "req_lvl": 1,
         "desc": "Выращивание урожая и органических культур",
         "aliases": ["ферма", "ферму", "фермы", "farm", "1"]
     },
-    "house": {
+    "cafe": {
         "id": 2,
+        "name": "Кофейня",
+        "emoji": "☕️",
+        "base_price": 10_000,
+        "income_per_hour": 33_333,
+        "income_per_min": 555,
+        "capacity_limit": 800_000,
+        "tax_rate": 0.02,
+        "req_lvl": 1,
+        "desc": "Уютное городское кафе со свежей выпечкой",
+        "aliases": ["кофейня", "кафе", "cafe", "2"]
+    },
+    "house": {
+        "id": 3,
         "name": "Дом в аренду",
         "emoji": "🏠",
         "base_price": 50_000,
-        "income_per_min": 3,
+        "income_per_hour": 83_333,
+        "income_per_min": 1_388,
+        "capacity_limit": 2_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 2,
-        "desc": "Сдача коттеджа жильцам",
-        "aliases": ["дом", "дом в аренду", "коттедж", "аренда", "house", "2"]
+        "desc": "Сдача загородных коттеджей жильцам",
+        "aliases": ["дом", "дом в аренду", "коттедж", "аренда", "house", "3"]
+    },
+    "autoservice": {
+        "id": 4,
+        "name": "Автосервис",
+        "emoji": "🚗",
+        "base_price": 80_000,
+        "income_per_hour": 166_666,
+        "income_per_min": 2_777,
+        "capacity_limit": 4_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 2,
+        "desc": "Ремонт, тюнинг и обслуживание автомобилей",
+        "aliases": ["автосервис", "сервис", "сто", "авто", "autoservice", "4"]
     },
     "factory": {
-        "id": 3,
+        "id": 5,
         "name": "Завод",
         "emoji": "🏭",
         "base_price": 250_000,
-        "income_per_min": 12,
+        "income_per_hour": 416_666,
+        "income_per_min": 6_944,
+        "capacity_limit": 10_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 3,
         "desc": "Производство электроники и потребительских товаров",
-        "aliases": ["завод", "заводы", "фабрика", "factory", "3"]
+        "aliases": ["завод", "заводы", "фабрика", "factory", "5"]
+    },
+    "pizzeria": {
+        "id": 6,
+        "name": "Пиццерия",
+        "emoji": "🍕",
+        "base_price": 350_000,
+        "income_per_hour": 625_000,
+        "income_per_min": 10_416,
+        "capacity_limit": 15_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 3,
+        "desc": "Сеть неаполитанских пиццерий и доставка",
+        "aliases": ["пиццерия", "пицца", "pizzeria", "6"]
     },
     "mall": {
-        "id": 4,
+        "id": 7,
         "name": "Торговый центр",
         "emoji": "🏢",
         "base_price": 1_000_000,
-        "income_per_min": 40,
+        "income_per_hour": 1_666_666,
+        "income_per_min": 27_777,
+        "capacity_limit": 40_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 4,
         "desc": "Аренда бутиков, фудкортов и гипермаркетов",
-        "aliases": ["тц", "торговый центр", "бизнес-центр", "бц", "mall", "4"]
+        "aliases": ["тц", "торговый центр", "бизнес-центр", "бц", "mall", "7"]
+    },
+    "port": {
+        "id": 8,
+        "name": "Порт",
+        "emoji": "🚢",
+        "base_price": 1_500_000,
+        "income_per_hour": 2_500_000,
+        "income_per_min": 41_666,
+        "capacity_limit": 60_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 4,
+        "desc": "Морские грузоперевозки и контейнерный терминал",
+        "aliases": ["порт", "морской порт", "доки", "port", "8"]
     },
     "mine": {
-        "id": 5,
+        "id": 9,
         "name": "Крипто-шахта",
         "emoji": "⛏",
         "base_price": 4_000_000,
-        "income_per_min": 130,
+        "income_per_hour": 6_250_000,
+        "income_per_min": 104_166,
+        "capacity_limit": 150_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 5,
         "desc": "Добыча редких кристаллов и крипто-руды",
-        "aliases": ["шахта", "шахту", "крипто-шахта", "криптошахта", "mine", "5"]
+        "aliases": ["шахта", "шахту", "крипто-шахта", "криптошахта", "mine", "9"]
+    },
+    "skyscraper": {
+        "id": 10,
+        "name": "Небоскрёб",
+        "emoji": "🏙",
+        "base_price": 6_000_000,
+        "income_per_hour": 10_416_666,
+        "income_per_min": 173_611,
+        "capacity_limit": 250_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 5,
+        "desc": "Элитные пентхаусы и офисы международных корпораций",
+        "aliases": ["небоскрёб", "небоскреб", "башня", "сити", "skyscraper", "10"]
     },
     "power": {
-        "id": 6,
+        "id": 11,
         "name": "Электростанция",
         "emoji": "⚡",
         "base_price": 15_000_000,
-        "income_per_min": 420,
+        "income_per_hour": 20_833_333,
+        "income_per_min": 347_222,
+        "capacity_limit": 500_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 6,
         "desc": "Генерация энергии для крупнейших мегаполисов",
-        "aliases": ["станция", "электростанция", "аэс", "гэс", "power", "6"]
+        "aliases": ["станция", "электростанция", "аэс", "гэс", "power", "11"]
+    },
+    "airline": {
+        "id": 12,
+        "name": "Авиакомпания",
+        "emoji": "✈️",
+        "base_price": 20_000_000,
+        "income_per_hour": 31_250_000,
+        "income_per_min": 520_833,
+        "capacity_limit": 750_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 7,
+        "desc": "Флот пассажирских авиалайнеров и международные рейсы",
+        "aliases": ["авиа", "авиакомпания", "самолеты", "airline", "12"]
     },
     "rig": {
-        "id": 7,
+        "id": 13,
         "name": "Нефтяная вышка",
         "emoji": "🛢",
         "base_price": 50_000_000,
-        "income_per_min": 1_200,
+        "income_per_hour": 62_500_000,
+        "income_per_min": 1_041_666,
+        "capacity_limit": 1_500_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 8,
-        "desc": "Добыча и переработка чёрного золота",
-        "aliases": ["вышка", "вышку", "нефтяная вышка", "нефть", "rig", "7"]
+        "desc": "Добыча и переработка чёрного золота на шельфе",
+        "aliases": ["вышка", "вышку", "нефтяная вышка", "нефть", "rig", "13"]
+    },
+    "biolab": {
+        "id": 14,
+        "name": "Биолаборатория",
+        "emoji": "🧬",
+        "base_price": 70_000_000,
+        "income_per_hour": 91_666_666,
+        "income_per_min": 1_527_777,
+        "capacity_limit": 2_200_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 9,
+        "desc": "Разработка нанотехнологий и генной инженерии",
+        "aliases": ["био", "биолаб", "лаборатория", "биолаборатория", "biolab", "14"]
     },
     "space": {
-        "id": 8,
+        "id": 15,
         "name": "Космодром",
         "emoji": "🚀",
         "base_price": 180_000_000,
-        "income_per_min": 3_800,
+        "income_per_hour": 208_333_333,
+        "income_per_min": 3_472_222,
+        "capacity_limit": 5_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 10,
         "desc": "Запуск коммерческих шаттлов и научных ракет",
-        "aliases": ["космодром", "ракета", "space", "8"]
+        "aliases": ["космодром", "космос", "ракета", "space", "15"]
+    },
+    "starlink": {
+        "id": 16,
+        "name": "Спутниковая сеть",
+        "emoji": "🛰",
+        "base_price": 250_000_000,
+        "income_per_hour": 312_500_000,
+        "income_per_min": 5_208_333,
+        "capacity_limit": 7_500_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 11,
+        "desc": "Орбитальная группировка глобальной квантовой связи",
+        "aliases": ["спутники", "старлинк", "спутниковая сеть", "starlink", "16"]
     },
     "bank": {
-        "id": 9,
+        "id": 17,
         "name": "Банковский конгломерат",
         "emoji": "🏦",
         "base_price": 600_000_000,
-        "income_per_min": 11_000,
+        "income_per_hour": 625_000_000,
+        "income_per_min": 10_416_666,
+        "capacity_limit": 15_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 12,
         "desc": "Управление международными финансовыми потоками",
-        "aliases": ["банк", "банки", "конгломерат", "банковский конгломерат", "bank", "9"]
+        "aliases": ["банк", "банки", "конгломерат", "bank", "17"]
+    },
+    "moon": {
+        "id": 18,
+        "name": "Лунная база",
+        "emoji": "🪐",
+        "base_price": 800_000_000,
+        "income_per_hour": 833_333_333,
+        "income_per_min": 13_888_888,
+        "capacity_limit": 20_000_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 13,
+        "desc": "Добыча изотопа Гелий-3 в лунных кратерах",
+        "aliases": ["луна", "лунная база", "moon", "18"]
     },
     "orbital": {
-        "id": 10,
+        "id": 19,
         "name": "Орбитальная станция",
         "emoji": "🛰",
         "base_price": 2_000_000_000,
-        "income_per_min": 32_000,
+        "income_per_hour": 1_666_666_666,
+        "income_per_min": 27_777_777,
+        "capacity_limit": 40_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 15,
         "desc": "Космические исследования и верфи на околоземной орбите",
-        "aliases": ["орбиталка", "орбитальная станция", "orbital", "10"]
+        "aliases": ["орбиталка", "орбитальная станция", "orbital", "19"]
+    },
+    "asteroid": {
+        "id": 20,
+        "name": "Астероидный рудник",
+        "emoji": "☄️",
+        "base_price": 2_500_000_000,
+        "income_per_hour": 2_083_333_333,
+        "income_per_min": 34_722_222,
+        "capacity_limit": 50_000_000_000,
+        "tax_rate": 0.02,
+        "req_lvl": 16,
+        "desc": "Разработка платиновых жил в поясе астероидов",
+        "aliases": ["астероид", "астероидный рудник", "рудник", "asteroid", "20"]
     },
     "megacorp": {
-        "id": 11,
+        "id": 21,
         "name": "Межгалактическая корпорация",
         "emoji": "💎",
         "base_price": 6_000_000_000,
-        "income_per_min": 85_000,
+        "income_per_hour": 4_166_666_666,
+        "income_per_min": 69_444_444,
+        "capacity_limit": 100_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 18,
         "desc": "Владение торговыми путями через дальние звёздные сектора",
-        "aliases": ["корпорация", "межгалактическая корпорация", "мегакорп", "megacorp", "11"]
+        "aliases": ["корпорация", "межгалактическая корпорация", "мегакорп", "megacorp", "21"]
     },
     "dyson": {
-        "id": 12,
+        "id": 22,
         "name": "Сфера Дайсона",
         "emoji": "🌌",
         "base_price": 18_000_000_000,
-        "income_per_min": 220_000,
+        "income_per_hour": 12_500_000_000,
+        "income_per_min": 208_333_333,
+        "capacity_limit": 300_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 22,
         "desc": "Мегаструктура вокруг звезды для колоссальной выработки энергии",
-        "aliases": ["сфера дайсона", "дайсон", "сфера", "12"]
+        "aliases": ["сфера дайсона", "дайсон", "сфера", "22"]
     },
     "mars_colony": {
-        "id": 13,
+        "id": 23,
         "name": "Колония на Марсе",
         "emoji": "🪐",
         "base_price": 50_000_000_000,
-        "income_per_min": 550_000,
+        "income_per_hour": 33_333_333_333,
+        "income_per_min": 555_555_555,
+        "capacity_limit": 800_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 26,
         "desc": "Терраформирование красной планеты и биокупола",
-        "aliases": ["марс", "колония на марсе", "колония", "mars", "13"]
+        "aliases": ["марс", "колония на марсе", "колония", "mars", "23"]
     },
     "collider": {
-        "id": 14,
+        "id": 24,
         "name": "Термоядерный коллайдер",
         "emoji": "⚛️",
         "base_price": 140_000_000_000,
-        "income_per_min": 1_350_000,
+        "income_per_hour": 83_333_333_333,
+        "income_per_min": 1_388_888_888,
+        "capacity_limit": 2_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 30,
         "desc": "Синтез редчайших античастиц и бозонов массы",
-        "aliases": ["коллайдер", "термояд", "синтез", "collider", "14"]
+        "aliases": ["коллайдер", "термояд", "синтез", "collider", "24"]
     },
     "quantum_lab": {
-        "id": 15,
+        "id": 25,
         "name": "Квантовый биокомплекс",
         "emoji": "🧬",
         "base_price": 380_000_000_000,
-        "income_per_min": 3_200_000,
+        "income_per_hour": 208_333_333_333,
+        "income_per_min": 3_472_222_222,
+        "capacity_limit": 5_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 35,
         "desc": "Регенерация ДНК и квантовые нейрочипы",
-        "aliases": ["квант", "биокомплекс", "квантовый биокомплекс", "15"]
+        "aliases": ["квант", "биокомплекс", "квантовый биокомплекс", "25"]
     },
     "star_fleet": {
-        "id": 16,
+        "id": 26,
         "name": "Флот Звёздных Разрушителей",
         "emoji": "🛸",
         "base_price": 1_000_000_000_000,
-        "income_per_min": 7_500_000,
+        "income_per_hour": 500_000_000_000,
+        "income_per_min": 8_333_333_333,
+        "capacity_limit": 12_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 40,
         "desc": "Космическая армада для защиты торговых гипер-маршрутов",
-        "aliases": ["флот", "разрушители", "армада", "звездный флот", "16"]
+        "aliases": ["флот", "разрушители", "армада", "звездный флот", "26"]
     },
     "stargate": {
-        "id": 17,
+        "id": 27,
         "name": "Звёздные врата Варпа",
         "emoji": "🌠",
         "base_price": 2_800_000_000_000,
-        "income_per_min": 18_000_000,
+        "income_per_hour": 1_250_000_000_000,
+        "income_per_min": 20_833_333_333,
+        "capacity_limit": 30_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 45,
         "desc": "Мгновенные гиперпространственные прыжки через парсеки",
-        "aliases": ["врата", "варп", "звездные врата", "stargate", "17"]
+        "aliases": ["врата", "варп", "звездные врата", "stargate", "27"]
     },
     "black_hole": {
-        "id": 18,
+        "id": 28,
         "name": "Генератор Чёрных Дыр",
         "emoji": "🌀",
         "base_price": 7_500_000_000_000,
-        "income_per_min": 42_000_000,
+        "income_per_hour": 3_333_333_333_333,
+        "income_per_min": 55_555_555_555,
+        "capacity_limit": 80_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 50,
         "desc": "Добыча гравитационной энергии из горизонта событий",
-        "aliases": ["черная дыра", "генератор черных дыр", "гравитация", "18"]
+        "aliases": ["черная дыра", "генератор черных дыр", "гравитация", "28"]
     },
     "chrono_lab": {
-        "id": 19,
+        "id": 29,
         "name": "Хроно-лаборатория времени",
         "emoji": "🔮",
         "base_price": 20_000_000_000_000,
-        "income_per_min": 95_000_000,
+        "income_per_hour": 8_333_333_333_333,
+        "income_per_min": 138_888_888_888,
+        "capacity_limit": 200_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 55,
         "desc": "Манипуляции с квантовым потоком времени",
-        "aliases": ["хроно", "время", "хроно-лаборатория", "chrono", "19"]
+        "aliases": ["хроно", "время", "хроно-лаборатория", "chrono", "29"]
     },
     "dark_matter": {
-        "id": 20,
+        "id": 30,
         "name": "Фабрика Тёмной материи",
         "emoji": "💫",
         "base_price": 50_000_000_000_000,
-        "income_per_min": 200_000_000,
+        "income_per_hour": 20_833_333_333_333,
+        "income_per_min": 347_222_222_222,
+        "capacity_limit": 500_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 60,
         "desc": "Конденсация тёмной материи для двигателей судного дня",
-        "aliases": ["темная материя", "фабрика темной материи", "материя", "20"]
+        "aliases": ["темная материя", "фабрика темной материи", "материя", "30"]
     },
     "alliance": {
-        "id": 21,
+        "id": 31,
         "name": "Галактический Альянс",
         "emoji": "🌌",
         "base_price": 120_000_000_000_000,
-        "income_per_min": 450_000_000,
+        "income_per_hour": 45_833_333_333_333,
+        "income_per_min": 763_888_888_888,
+        "capacity_limit": 1_100_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 65,
         "desc": "Политический и торговый союз тысяч звёздных цивилизаций",
-        "aliases": ["альянс", "галактический альянс", "союз", "21"]
+        "aliases": ["альянс", "галактический альянс", "союз", "31"]
     },
     "quasar": {
-        "id": 22,
+        "id": 32,
         "name": "Звёздный кузнец квазаров",
         "emoji": "☀️",
         "base_price": 300_000_000_000_000,
-        "income_per_min": 950_000_000,
+        "income_per_hour": 104_166_666_666_666,
+        "income_per_min": 1_736_111_111_111,
+        "capacity_limit": 2_500_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 70,
         "desc": "Ковка звёздных ядер на ревущей мощи квазаров",
-        "aliases": ["квазар", "кузнец", "кузнец квазаров", "22"]
+        "aliases": ["квазар", "кузнец", "кузнец квазаров", "32"]
     },
     "singularity": {
-        "id": 23,
+        "id": 33,
         "name": "Энергостанция Сингулярности",
         "emoji": "🕳",
         "base_price": 800_000_000_000_000,
-        "income_per_min": 2_200_000_000,
+        "income_per_hour": 250_000_000_000_000,
+        "income_per_min": 4_166_666_666_666,
+        "capacity_limit": 6_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 75,
         "desc": "Абсолютная точка сжатия пространства и бесконечной тяги",
-        "aliases": ["сингулярность", "станция сингулярности", "23"]
+        "aliases": ["сингулярность", "станция сингулярности", "33"]
     },
     "ring_worlds": {
-        "id": 24,
+        "id": 34,
         "name": "Мегаструктура «Кольцо Миров»",
         "emoji": "🪐",
         "base_price": 2_000_000_000_000_000,
-        "income_per_min": 5_000_000_000,
+        "income_per_hour": 583_333_333_333_333,
+        "income_per_min": 9_722_222_222_222,
+        "capacity_limit": 14_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 80,
         "desc": "Обитаемый монолитный пояс радиусом в миллионы километров",
-        "aliases": ["кольцо миров", "кольцо", "мегаструктура", "24"]
+        "aliases": ["кольцо миров", "кольцо", "мегаструктура", "34"]
     },
     "mind_matrix": {
-        "id": 25,
+        "id": 35,
         "name": "Матрица Перерождения Разума",
         "emoji": "🧬",
         "base_price": 5_000_000_000_000_000,
-        "income_per_min": 11_000_000_000,
+        "income_per_hour": 1_250_000_000_000_000,
+        "income_per_min": 20_833_333_333_333,
+        "capacity_limit": 30_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 85,
         "desc": "Цифровое бессмертие и единое суперсознание вселенной",
-        "aliases": ["матрица", "разум", "матрица разума", "25"]
+        "aliases": ["матрица", "разум", "матрица разума", "35"]
     },
     "supercluster": {
-        "id": 26,
+        "id": 36,
         "name": "Сверхскопление Мета-Вселенной",
         "emoji": "🌌",
         "base_price": 12_000_000_000_000_000,
-        "income_per_min": 24_000_000_000,
+        "income_per_hour": 2_916_666_666_666_666,
+        "income_per_min": 48_611_111_111_111,
+        "capacity_limit": 70_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 90,
         "desc": "Полный контроль над миллионами взаимосвязанных галактик",
-        "aliases": ["сверхскопление", "метавселенная", "мета", "26"]
+        "aliases": ["сверхскопление", "метавселенная", "мета", "36"]
     },
     "void_throne": {
-        "id": 27,
+        "id": 37,
         "name": "Трон Властелина Пространства",
         "emoji": "👑",
         "base_price": 30_000_000_000_000_000,
-        "income_per_min": 50_000_000_000,
+        "income_per_hour": 6_250_000_000_000_000,
+        "income_per_min": 104_166_666_666_666,
+        "capacity_limit": 150_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 93,
         "desc": "Центр управления законами физики и геометрии космоса",
-        "aliases": ["трон", "властелин", "трон пространства", "27"]
+        "aliases": ["трон", "властелин", "трон пространства", "37"]
     },
     "multiverse_core": {
-        "id": 28,
+        "id": 38,
         "name": "Ядро Мультивселенной",
         "emoji": "♾",
         "base_price": 80_000_000_000_000_000,
-        "income_per_min": 110_000_000_000,
+        "income_per_hour": 14_583_333_333_333_333,
+        "income_per_min": 243_055_555_555_555,
+        "capacity_limit": 350_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 96,
         "desc": "Слияние параллельных измерений в единый поток ресурсов",
-        "aliases": ["ядро", "мультивселенная", "ядро мультивселенной", "28"]
+        "aliases": ["ядро", "мультивселенная", "ядро мультивселенной", "38"]
     },
     "reality_forge": {
-        "id": 29,
+        "id": 39,
         "name": "Творец Реальностей",
         "emoji": "🌠",
         "base_price": 200_000_000_000_000_000,
-        "income_per_min": 250_000_000_000,
+        "income_per_hour": 33_333_333_333_333_333,
+        "income_per_min": 555_555_555_555_555,
+        "capacity_limit": 800_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 98,
         "desc": "Создание и уничтожение новых вселенных по щелчку пальцев",
-        "aliases": ["творец", "реальность", "творец реальностей", "29"]
+        "aliases": ["творец", "реальность", "творец реальностей", "39"]
     },
     "omniverse": {
-        "id": 30,
+        "id": 40,
         "name": "Омниверсум Создателя",
         "emoji": "👑",
         "base_price": 500_000_000_000_000_000,
-        "income_per_min": 550_000_000_000,
+        "income_per_hour": 75_000_000_000_000_000,
+        "income_per_min": 1_250_000_000_000_000,
+        "capacity_limit": 1_800_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 100,
         "desc": "Абсолютная вершина мироздания и вечной власти",
-        "aliases": ["омниверсум", "создатель", "абсолют", "30"]
+        "aliases": ["омниверсум", "создатель", "абсолют", "40"]
     },
-    # ══════ МЕГА-ПРЕДПРИЯТИЯ (ТИРЫ 31-40 ДО 10 000 LVL) ══════
     "god_cradle": {
-        "id": 31,
+        "id": 41,
         "name": "Колыбель Богов",
         "emoji": "🏛",
         "base_price": 1_200_000_000_000_000_000,
-        "income_per_min": 1_200_000_000_000,
+        "income_per_hour": 166_666_666_666_666_666,
+        "income_per_min": 2_777_777_777_777_777,
+        "capacity_limit": 4_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 250,
         "desc": "Святилище сотворения сущностей высшего порядка",
-        "aliases": ["колыбель", "боги", "колыбель богов", "31"]
+        "aliases": ["колыбель", "боги", "колыбель богов", "41"]
     },
     "quantum_absolute": {
-        "id": 32,
+        "id": 42,
         "name": "Квантовый Абсолют",
         "emoji": "🔮",
         "base_price": 3_000_000_000_000_000_000,
-        "income_per_min": 2_800_000_000_000,
+        "income_per_hour": 375_000_000_000_000_000,
+        "income_per_min": 6_250_000_000_000_000,
+        "capacity_limit": 9_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 500,
         "desc": "Управление всеми возможными квантовыми исходами вселенной",
-        "aliases": ["квант", "абсолют", "квантовый абсолют", "32"]
+        "aliases": ["квант", "абсолют", "квантовый абсолют", "42"]
     },
     "hyper_ark": {
-        "id": 33,
+        "id": 43,
         "name": "Гипер-Ковчег Миров",
         "emoji": "🛸",
         "base_price": 8_000_000_000_000_000_000,
-        "income_per_min": 6_500_000_000_000,
+        "income_per_hour": 916_666_666_666_666_666,
+        "income_per_min": 15_277_777_777_777_777,
+        "capacity_limit": 22_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 1000,
         "desc": "Межгалактический флот колонизации бескрайних галактик",
-        "aliases": ["ковчег", "гипер-ковчег", "ковчег миров", "33"]
+        "aliases": ["ковчег", "гипер-ковчег", "ковчег миров", "43"]
     },
     "world_engine": {
-        "id": 34,
+        "id": 44,
         "name": "Титанический Двигатель",
         "emoji": "⚙️",
         "base_price": 20_000_000_000_000_000_000,
-        "income_per_min": 15_000_000_000_000,
+        "income_per_hour": 2_083_333_333_333_333_333,
+        "income_per_min": 34_722_222_222_222_222,
+        "capacity_limit": 50_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 2000,
         "desc": "Терраформирование и сбор энергии целых звёздных скоплений",
-        "aliases": ["двигатель", "титан", "двигатель миров", "34"]
+        "aliases": ["двигатель", "титан", "двигатель миров", "44"]
     },
     "chrono_singularity": {
-        "id": 35,
+        "id": 45,
         "name": "Хроно-Сингулярность",
         "emoji": "⌛️",
         "base_price": 50_000_000_000_000_000_000,
-        "income_per_min": 35_000_000_000_000,
+        "income_per_hour": 4_583_333_333_333_333_333,
+        "income_per_min": 76_388_888_888_888_888,
+        "capacity_limit": 110_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 3500,
         "desc": "Покорение временного континуума и добыча ресурсов из будущего",
-        "aliases": ["хроно", "сингулярность", "время", "35"]
+        "aliases": ["хроно", "сингулярность", "время", "45"]
     },
     "galactic_hive": {
-        "id": 36,
+        "id": 46,
         "name": "Галактический Сверхразум",
         "emoji": "🧠",
         "base_price": 120_000_000_000_000_000_000,
-        "income_per_min": 80_000_000_000_000,
+        "income_per_hour": 10_000_000_000_000_000_000,
+        "income_per_min": 166_666_666_666_666_666,
+        "capacity_limit": 240_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 5000,
         "desc": "Единая сеть искусственного интеллекта по управлению метагалактикой",
-        "aliases": ["сверхразум", "галактический разум", "разум", "36"]
+        "aliases": ["сверхразум", "галактический разум", "разум", "46"]
     },
     "infinity_matrix": {
-        "id": 37,
+        "id": 47,
         "name": "Матрица Бесконечности",
         "emoji": "💠",
         "base_price": 300_000_000_000_000_000_000,
-        "income_per_min": 180_000_000_000_000,
+        "income_per_hour": 22_500_000_000_000_000_000,
+        "income_per_min": 375_000_000_000_000_000,
+        "capacity_limit": 540_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 6500,
         "desc": "Вычислительная сеть моделирования параллельных мультиверсов",
-        "aliases": ["матрица", "бесконечность", "матрица бесконечности", "37"]
+        "aliases": ["матрица", "бесконечность", "матрица бесконечности", "47"]
     },
     "dark_nexus": {
-        "id": 38,
+        "id": 48,
         "name": "Нексус Тёмной Материи",
         "emoji": "🌑",
         "base_price": 800_000_000_000_000_000_000,
-        "income_per_min": 420_000_000_000_000,
+        "income_per_hour": 54_166_666_666_666_666_666,
+        "income_per_min": 902_777_777_777_777_777,
+        "capacity_limit": 1_300_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 8000,
         "desc": "Источник неисчерпаемой антиматерии и тёмной космической энергии",
-        "aliases": ["нексус", "тёмная материя", "нексус материи", "38"]
+        "aliases": ["нексус", "тёмная материя", "нексус материи", "48"]
     },
     "primordial_supernova": {
-        "id": 39,
+        "id": 49,
         "name": "Сверхновая Первоздания",
         "emoji": "💥",
         "base_price": 2_000_000_000_000_000_000_000,
-        "income_per_min": 950_000_000_000_000,
+        "income_per_hour": 125_000_000_000_000_000_000,
+        "income_per_min": 2_083_333_333_333_333_333,
+        "capacity_limit": 3_000_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 9200,
         "desc": "Управляемый Большой Взрыв для генерации бесконечного богатства",
-        "aliases": ["сверхновая", "первоздание", "взрыв", "39"]
+        "aliases": ["сверхновая", "первоздание", "взрыв", "49"]
     },
     "architect_throne": {
-        "id": 40,
+        "id": 50,
         "name": "Трон Архитектора Реальности",
         "emoji": "👑",
         "base_price": 5_000_000_000_000_000_000_000,
-        "income_per_min": 2_000_000_000_000_000,
+        "income_per_hour": 291_666_666_666_666_666_666,
+        "income_per_min": 4_861_111_111_111_111_111,
+        "capacity_limit": 7_000_000_000_000_000_000_000,
+        "tax_rate": 0.02,
         "req_lvl": 10000,
         "desc": "Престол истинного Творца всего сущего во всех временах и пространствах",
-        "aliases": ["трон", "архитектор", "трон архитектора", "40"]
+        "aliases": ["трон", "архитектор", "трон архитектора", "50"]
     },
-    # Обратная совместимость для ранее купленных ключей:
-    "cafe": {"id": 1, "name": "Кофейня", "emoji": "☕️", "base_price": 10_000, "income_per_min": 2, "req_lvl": 1, "desc": "Кофейня", "aliases": ["кофейня", "кафе"]},
-    "autoservice": {"id": 2, "name": "Автосервис", "emoji": "🚗", "base_price": 80_000, "income_per_min": 5, "req_lvl": 2, "desc": "Автосервис", "aliases": ["автосервис"]},
-    "pizzeria": {"id": 3, "name": "Пиццерия", "emoji": "🍕", "base_price": 350_000, "income_per_min": 16, "req_lvl": 3, "desc": "Пиццерия", "aliases": ["пиццерия"]},
-    "port": {"id": 4, "name": "Порт", "emoji": "🚢", "base_price": 1_500_000, "income_per_min": 55, "req_lvl": 4, "desc": "Порт", "aliases": ["порт"]},
-    "skyscraper": {"id": 5, "name": "Небоскрёб", "emoji": "🏙", "base_price": 6_000_000, "income_per_min": 190, "req_lvl": 5, "desc": "Небоскрёб", "aliases": ["небоскреб"]},
-    "airline": {"id": 6, "name": "Авиакомпания", "emoji": "✈️", "base_price": 20_000_000, "income_per_min": 550, "req_lvl": 7, "desc": "Авиакомпания", "aliases": ["авиа"]},
-    "biolab": {"id": 7, "name": "Биолаборатория", "emoji": "🧬", "base_price": 70_000_000, "income_per_min": 1_600, "req_lvl": 9, "desc": "Биолаборатория", "aliases": ["биолаборатория"]},
-    "starlink": {"id": 8, "name": "Спутниковая сеть", "emoji": "🛰", "base_price": 250_000_000, "income_per_min": 5_000, "req_lvl": 11, "desc": "Спутники", "aliases": ["старлинк"]},
-    "moon": {"id": 9, "name": "Лунная база", "emoji": "🪐", "base_price": 800_000_000, "income_per_min": 14_000, "req_lvl": 13, "desc": "Лунная база", "aliases": ["луна"]},
-    "asteroid": {"id": 10, "name": "Астероидный рудник", "emoji": "☄️", "base_price": 2_500_000_000, "income_per_min": 38_000, "req_lvl": 16, "desc": "Рудник", "aliases": ["астероид"]},
 }
+
+
+def get_business_tier(biz_key: str) -> str:
+    """Возвращает категорию редкости бизнеса (cheap, normal, mythic, legendary)."""
+    info = BUSINESS_TYPES.get(biz_key, {})
+    bid = info.get("id", 1)
+    if bid <= 10:
+        return "cheap"
+    elif bid <= 25:
+        return "normal"
+    elif bid <= 40:
+        return "mythic"
+    return "legendary"
 
 
 def get_market_multiplier(biz_key: str) -> float:
@@ -1033,29 +1284,111 @@ async def cmd_give(message: Message, bot: Bot, args: str = "", **kw):
 
 
 
-# ═══════════════ СИСТЕМА БИЗНЕСОВ И РЫНКА (30 ПРЕДПРИЯТИЙ ДО 100 LVL) ═══════════════
-def _render_biz_menu(uid: int, user_biz: dict[str, dict], prof: dict, page: int = 1) -> tuple[str, InlineKeyboardMarkup]:
-    lvl = prof["level"]
+# ═══════════════ СИСТЕМА БИЗНЕСОВ И НАКОПИТЕЛЕЙ (50 ПРЕДПРИЯТИЙ) ═══════════════
+
+def _format_single_biz_card(
+    uid: int,
+    user_name: str,
+    biz_key: str,
+    biz_data: dict,
+    biz_lvl: int,
+    buff_mult: float = 1.0,
+    page: int = 1
+) -> tuple[str, InlineKeyboardMarkup]:
+    """Карточка отдельного предприятия игрока по концепту накопителя прибыли."""
+    from datetime import datetime, timezone, timedelta
+    info = BUSINESS_TYPES.get(biz_key, {})
     now = int(time.time())
 
-    # Подсчет дохода и накопленной прибыли
-    total_income_min = 0
+    purchased_at = biz_data.get("purchased_at") or biz_data.get("last_collect") or now
+    msk_dt = datetime.fromtimestamp(purchased_at, timezone(timedelta(hours=3)))
+    dt_str = msk_dt.strftime("%d.%m.%Y %H:%M")
+    diff_sec = max(0, now - purchased_at)
+    days = diff_sec // 86400
+    hours = (diff_sec % 86400) // 3600
+
+    last_col = biz_data.get("last_collect", now)
+    time_elapsed = max(0, now - last_col)
+
+    # 1/16 уровень (бонус +10% к доходу и ёмкости склада за каждый уровень)
+    lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+    effective_hour_inc = int(info.get("income_per_hour", 1000) * lvl_mult * buff_mult)
+    effective_cap = int(info.get("capacity_limit", 10000) * lvl_mult)
+
+    # Накопление по времени (не превышая максимальный лимит склада)
+    accumulated = min(effective_cap, int(effective_hour_inc * (time_elapsed / 3600.0)))
+    tax_day = int(round(effective_hour_inc * 24 * info.get("tax_rate", 0.02)))
+
+    bonus_inc = int(info.get("income_per_hour", 1000) * 0.10)
+    upgrade_cost = int(info.get("base_price", 10000) * 0.60 * biz_lvl)
+
+    lines = [
+        f"{info['emoji']} <b>{info['name']}</b>\n",
+        f"👤 <b>Владелец:</b> {mention_id(uid, user_name)}",
+        f"📅 <b>Куплен:</b> <code>{dt_str}</code>",
+        f"⏰ <b>Владеете:</b> <b>{days}д {hours}ч</b>\n",
+        f"⭐ <b>Уровень:</b> <b>{biz_lvl}/16</b>",
+        f"📈 <b>Доход:</b> <code>+{effective_hour_inc:,} 🪙/час</code>",
+        f"📊 <b>Налог:</b> 2.0% (<code>{tax_day:,} 🪙/день</code>)",
+        f"📦 <b>Накоплено:</b> <code>{accumulated:,} / {effective_cap:,} 🪙</code>\n"
+    ]
+
+    if biz_lvl < 16:
+        lines.append(f"⬆️ <b>Улучшение:</b> <code>+{bonus_inc:,} 🪙/час</code> за <b>{upgrade_cost:,} 🪙</b>")
+    else:
+        lines.append("👑 <b>Максимальный уровень улучшения достигнут (16/16)!</b>")
+
+    card_text = "\n".join(lines).replace(",", " ")
+
+    kb_rows = [
+        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated:,} 🪙)".replace(",", " "), callback_data=f"biz:col_one:{biz_key}:{page}")],
+    ]
+    if biz_lvl < 16:
+        kb_rows.append([
+            InlineKeyboardButton(text=f"⬆️ Улучшить (+{bonus_inc:,}/ч за {upgrade_cost:,} 🪙)".replace(",", " "), callback_data=f"biz:upg_one:{biz_key}:{page}")
+        ])
+    kb_rows.append([
+        InlineKeyboardButton(text="◀️ Назад в каталог бизнесов", callback_data=f"biz:page:{page}")
+    ])
+
+    return card_text, InlineKeyboardMarkup(inline_keyboard=kb_rows)
+
+
+def _render_biz_menu(
+    uid: int,
+    user_biz: dict[str, dict],
+    prof: dict,
+    page: int = 1,
+    user_biz_levels: dict[str, int] | None = None
+) -> tuple[str, InlineKeyboardMarkup]:
+    lvl = prof["level"]
+    now = int(time.time())
+    if user_biz_levels is None:
+        user_biz_levels = {}
+
+    total_income_hour = 0
     accumulated_profit = 0
     owned_lines = []
+    owned_keys = []
 
     for k, info in BUSINESS_TYPES.items():
         cnt = user_biz.get(k, {}).get("count", 0)
         if cnt > 0:
             last_col = user_biz[k].get("last_collect", now)
-            mins = min(24 * 60, max(0, int((now - last_col) // 60)))
-            profit = mins * cnt * info["income_per_min"]
-            total_income_min += cnt * info["income_per_min"]
-            accumulated_profit += profit
-            owned_lines.append(f"• {info['emoji']} <b>{info['name']}:</b> {cnt} шт. (доход: +{cnt*info['income_per_min']:,} 🪙/мин)")
+            biz_lvl = user_biz_levels.get(k, 1)
+            lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+            eff_inc = int(info["income_per_hour"] * lvl_mult)
+            eff_cap = int(info["capacity_limit"] * lvl_mult)
+            elapsed = max(0, now - last_col)
+            profit = min(eff_cap, int(eff_inc * (elapsed / 3600.0)))
 
-    # Все предприятия каталога
+            total_income_hour += eff_inc
+            accumulated_profit += profit
+            owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {profit:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
+            owned_keys.append(k)
+
     main_biz = [(k, v) for k, v in BUSINESS_TYPES.items() if "id" in v]
-    main_biz.sort(key=lambda x: (x[1]["id"], x[1].get("req_lvl", 0), x[0]))
+    main_biz.sort(key=lambda x: x[1]["id"])
     per_page = 10
     total_pages = max(1, (len(main_biz) + per_page - 1) // per_page)
     page = max(1, min(total_pages, page))
@@ -1068,12 +1401,13 @@ def _render_biz_menu(uid: int, user_biz: dict[str, dict], prof: dict, page: int 
     for k, info in page_biz:
         buy_p, trend = get_market_price(k, is_sell=False)
         sell_p, _ = get_market_price(k, is_sell=True)
-        lock = "🔒 " if lvl < info["req_lvl"] else "✅ "
-        lvl_note = f"<i>(с {info['req_lvl']} LVL)</i>" if lvl < info["req_lvl"] else ""
+        is_owned = user_biz.get(k, {}).get("count", 0) > 0
+        lock = "👑 " if is_owned else ("🔒 " if lvl < info["req_lvl"] else "✅ ")
+        lvl_note = " <i>(Куплено)</i>" if is_owned else (f" <i>(с {info['req_lvl']} LVL)</i>" if lvl < info["req_lvl"] else "")
         market_lines.append(
-            f"{lock}{info['emoji']} <b>#{info['id']} {info['name']}</b> {lvl_note}\n"
+            f"{lock}{info['emoji']} <b>#{info['id']} {info['name']}</b>{lvl_note}\n"
             f"   Купить: <b>{c(buy_p)}</b> [{trend}] · Продать (б/у ~50%): <b>{c(sell_p)}</b>\n"
-            f"   Доход: <code>+{info['income_per_min']:,} 🪙/мин</code>"
+            f"   Доход: <code>+{info['income_per_hour']:,} 🪙/час</code> · Склад: <b>{info['capacity_limit']:,} 🪙</b>".replace(",", " ")
         )
 
     owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
@@ -1082,25 +1416,43 @@ def _render_biz_menu(uid: int, user_biz: dict[str, dict], prof: dict, page: int 
     text = (
         f"🏢 <b>РЫНОК БИЗНЕСОВ И ИМУЩЕСТВА</b> 📈\n\n"
         f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
-        f"💵 <b>Суммарный доход:</b> <b>+{total_income_min:,} 🪙/мин</b>\n"
+        f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
         f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} 🪙</b>\n\n"
         f"📦 <b>Ваше имущество:</b>\n{owned_txt}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"📊 <b>Каталог рынка (Страница {page}/{total_pages}):</b>\n\n"
         f"{market_txt}\n\n"
-        f"💡 <i>Команды:</i> <code>купить [номер/название] [кол-во]</code> · <code>продать [название] [кол-во]</code> · <code>собрать</code>"
-    )
+        f"💡 <i>Команды:</i> <code>бизнес [название]</code> · <code>купить [номер/название]</code> · <code>собрать</code>"
+    ).replace(",", " ")
 
     rows = [
-        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)", callback_data=f"biz:collect:{page}")],
+        [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}")],
     ]
+    if owned_keys:
+        owned_btns = []
+        for ok in owned_keys[:4]:
+            ob = BUSINESS_TYPES[ok]
+            owned_btns.append(InlineKeyboardButton(text=f"⚙️ {ob['emoji']} {ob['name'][:10]}", callback_data=f"biz:card:{ok}:{page}"))
+        if len(owned_btns) <= 2:
+            rows.append(owned_btns)
+        else:
+            rows.append(owned_btns[:2])
+            rows.append(owned_btns[2:])
+
     for i in range(0, len(page_biz), 2):
         row = []
         k1, b1 = page_biz[i]
-        row.append(InlineKeyboardButton(text=f"{b1['emoji']} {b1['name'][:13]}", callback_data=f"biz:buy:{k1}:{page}"))
+        b1_owned = user_biz.get(k1, {}).get("count", 0) > 0
+        btn1_text = f"⚙️ {b1['name'][:11]}" if b1_owned else f"{b1['emoji']} {b1['name'][:11]}"
+        btn1_cb = f"biz:card:{k1}:{page}" if b1_owned else f"biz:buy:{k1}:{page}"
+        row.append(InlineKeyboardButton(text=btn1_text, callback_data=btn1_cb))
+
         if i + 1 < len(page_biz):
             k2, b2 = page_biz[i + 1]
-            row.append(InlineKeyboardButton(text=f"{b2['emoji']} {b2['name'][:13]}", callback_data=f"biz:buy:{k2}:{page}"))
+            b2_owned = user_biz.get(k2, {}).get("count", 0) > 0
+            btn2_text = f"⚙️ {b2['name'][:11]}" if b2_owned else f"{b2['emoji']} {b2['name'][:11]}"
+            btn2_cb = f"biz:card:{k2}:{page}" if b2_owned else f"biz:buy:{k2}:{page}"
+            row.append(InlineKeyboardButton(text=btn2_text, callback_data=btn2_cb))
         rows.append(row)
 
     prev_p = max(1, page - 1)
@@ -1122,16 +1474,55 @@ def _render_biz_menu(uid: int, user_biz: dict[str, dict], prof: dict, page: int 
 
 
 @router.message(Cmd("бизнесы", "бизнес", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
-                    usage="бизнесы", desc="Рынок предприятий, покупка и сбор прибыли"))
-async def cmd_businesses(message: Message, **kw):
+                    usage="бизнесы [название]", desc="Рынок предприятий, карточка бизнеса и сбор прибыли"))
+async def cmd_businesses(message: Message, args: str = "", **kw):
     if not await topic_ok(message):
         return
     uid = message.from_user.id
     await _ensure_start(uid)
     user_biz = await db.get_user_businesses(uid)
+    user_levels = await db.get_user_business_levels(uid)
+
+    q = (args or "").strip().lower()
+    if q:
+        biz_key, info = find_business_by_alias(q)
+        if biz_key and biz_key in user_biz and user_biz[biz_key]["count"] > 0:
+            biz_lvl = user_levels.get(biz_key, 1)
+            buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+            uname = message.from_user.first_name or f"Игрок {uid}"
+            text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult)
+            return await message.reply(text, reply_markup=kb)
+
     prof = await db.get_game_profile(uid)
-    text, kb = _render_biz_menu(uid, user_biz, prof)
+    text, kb = _render_biz_menu(uid, user_biz, prof, user_biz_levels=user_levels)
     await message.reply(text, reply_markup=kb)
+
+
+@router.message(Cmd("ферма", "кофейня", "автосервис", "завод", "пиццерия", "тц", "порт", "шахта", "небоскреб", "небоскрёб", section=S,
+                    usage="ферма", desc="Быстрый просмотр карточки предприятия"))
+async def cmd_single_biz_shortcut(message: Message, **kw):
+    if not await topic_ok(message):
+        return
+    uid = message.from_user.id
+    await _ensure_start(uid)
+    txt = (message.text or "").strip().lower()
+    biz_key, info = find_business_by_alias(txt)
+    if not biz_key:
+        return
+    user_biz = await db.get_user_businesses(uid)
+    if biz_key in user_biz and user_biz[biz_key]["count"] > 0:
+        biz_lvl = await db.get_business_level(uid, biz_key)
+        buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+        uname = message.from_user.first_name or f"Игрок {uid}"
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult)
+        return await message.reply(text, reply_markup=kb)
+    else:
+        buy_p, trend = get_market_price(biz_key, is_sell=False)
+        return await message.reply(
+            f"ℹ️ У вас пока нет предприятия {info['emoji']} <b>«{info['name']}»</b>.\n\n"
+            f"Купить его можно на рынке: <code>купить {info['name']}</code> за <b>{c(buy_p)}</b> [{trend}]\n"
+            f"Или откройте весь каталог: <code>бизнесы</code>"
+        )
 
 
 @router.message(Cmd("собрать", "прибыль", "собрать прибыль", "снять прибыль", section=S,
@@ -1149,20 +1540,25 @@ async def cmd_collect_profit(message: Message, **kw):
     total_collected = 0
     keys_to_update = []
     biz_buff = await get_user_buff_multiplier(uid, "biz_mult")
+    user_levels = await db.get_user_business_levels(uid)
 
     for k, data in user_biz.items():
         if k in BUSINESS_TYPES and data["count"] > 0:
+            info = BUSINESS_TYPES[k]
             last_col = data.get("last_collect", now)
-            mins = min(24 * 60, max(0, int((now - last_col) // 60)))
-            if mins > 0:
-                biz_lvl = await db.get_business_level(uid, k)
-                multiplier = (1.0 + 0.05 * (biz_lvl - 1)) * biz_buff
-                profit = int(mins * data["count"] * BUSINESS_TYPES[k]["income_per_min"] * multiplier)
+            time_elapsed = max(0, now - last_col)
+            biz_lvl = user_levels.get(k, 1)
+            lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+            eff_hour_inc = int(info["income_per_hour"] * lvl_mult * biz_buff)
+            eff_cap = int(info["capacity_limit"] * lvl_mult)
+
+            profit = min(eff_cap, int(eff_hour_inc * (time_elapsed / 3600.0)))
+            if profit > 0:
                 total_collected += profit
                 keys_to_update.append(k)
 
     if total_collected <= 0:
-        return await message.reply("⏳ Прибыль ещё не успела накопиться (начисление происходит каждую минуту).")
+        return await message.reply("⏳ Прибыль ещё не успела накопиться (начисление происходит по мере работы предприятий).")
 
     await db.update_business_collect_time(uid, keys_to_update)
     new_bal = await db.add_coins(uid, total_collected, "biz_income")
@@ -1175,11 +1571,10 @@ async def cmd_collect_profit(message: Message, **kw):
     )
 
 
-
 @router.message(Cmd("прокачать", "улучшить", "прокачать бизнес", "улучшить бизнес",
                     "апнуть", "апнуть бизнес", "прокачка", section=S,
-                    usage="прокачать {бизнес} [уровни]",
-                    desc="Прокачать уровень предприятия (каждый ур. +5% прибыли, до 10 000 LVL)"))
+                    usage="прокачать {бизнес}",
+                    desc="Прокачать уровень предприятия (до 16 LVL, +10% к доходу и складу)"))
 async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw):
     if not await topic_ok(message):
         return
@@ -1189,168 +1584,58 @@ async def cmd_upgrade_business(message: Message, bot: Bot, args: str = "", **kw)
     parts = (args or "").strip().split()
     if not parts:
         return await message.reply(
-            "🏢 <b>Прокачка предприятий (до 10 000 LVL):</b>\n\n"
-            "Каждый уровень даёт <b>+5% к доходу</b> предприятия!\n\n"
-            "Формат: <code>прокачать [название] [уровни]</code>\n"
-            "Пример: <code>прокачать ферму 10</code> · <code>прокачать завод</code>\n\n"
+            "🏢 <b>Прокачка предприятий (до 16 LVL):</b>\n\n"
+            "Каждый уровень даёт <b>+10% к доходу в час</b> и вместимости склада!\n\n"
+            "Формат: <code>прокачать [название/номер]</code>\n"
+            "Пример: <code>прокачать ферма</code> · <code>прокачать кофейня</code> · <code>прокачать 1</code>\n\n"
             "Ваши предприятия: <code>бизнесы</code>"
         )
 
-    levels = 1
-    if parts[-1].isdigit():
-        levels = max(1, min(10000, int(parts[-1])))
-        name_q = " ".join(parts[:-1])
-    else:
-        name_q = " ".join(parts)
-
-    if not name_q:
-        return await message.reply("Укажите предприятие: <code>прокачать ферму 5</code>")
-
-    biz_key, info = find_business_by_alias(name_q)
+    q = parts[0]
+    biz_key, info = find_business_by_alias(q)
     if not biz_key:
-        return await message.reply("❌ Предприятие не найдено. Напишите <code>бизнесы</code>, чтобы посмотреть список.")
+        return await message.reply("❌ Предприятие не найдено. Проверьте название в <code>бизнесы</code>.")
 
     user_biz = await db.get_user_businesses(uid)
     if biz_key not in user_biz or user_biz[biz_key]["count"] <= 0:
-        return await message.reply(f"❌ У вас пока нет предприятия {info['emoji']} <b>{info['name']}</b>. Сначала купите его: <code>купить {info['name']}</code>")
+        return await message.reply(f"❌ У вас нет предприятия {info['emoji']} <b>{info['name']}</b>!")
 
-    ok, new_lvl, msg = await db.upgrade_business_level(uid, biz_key, levels)
-    await message.reply(
-        f"{info['emoji']} <b>Прокачка предприятия «{info['name']}»:</b>\n\n{msg}"
-    )
+    cur_lvl = await db.get_business_level(uid, biz_key)
+    if cur_lvl >= 16:
+        return await message.reply(f"⭐ Предприятие {info['emoji']} <b>{info['name']}</b> уже достигло максимального 16 уровня!")
 
-
-@router.message(Cmd("купить", "приобрести", "buy", section=S,
-                    usage="купить {название} [кол-во]", desc="Купить предприятие на рынке"))
-async def cmd_buy_business(message: Message, args: str = "", **kw):
-    if not await topic_ok(message):
-        return
-    uid = message.from_user.id
-    await _ensure_start(uid)
-
-    parts = (args or "").strip().split()
-    if not parts:
-        return await message.reply(
-            "🏢 <b>Покупка предприятий:</b>\n"
-            "Формат: <code>купить [название] [кол-во]</code>\n"
-            "Пример: <code>купить ферму 2</code> · <code>купить завод</code> · <code>купить дом</code>\n\n"
-            "Весь каталог: <code>бизнесы</code>")
-
-    # Распознавание названия и количества
-    count = 1
-    if parts[-1].isdigit():
-        count = max(1, min(100, int(parts[-1])))
-        name_q = " ".join(parts[:-1])
-    else:
-        name_q = " ".join(parts)
-
-    biz_key, info = find_business_by_alias(name_q)
-    if not biz_key:
-        return await message.reply("❌ Предприятие не найдено. Напишите <code>бизнесы</code>, чтобы посмотреть каталог.")
-
-    prof = await db.get_game_profile(uid)
-    if prof["level"] < info["req_lvl"]:
-        return await message.reply(
-            f"🔒 <b>Недостаточный игровой уровень!</b>\n\n"
-            f"Для покупки {info['emoji']} <b>{info['name']}</b> требуется <b>{info['req_lvl']} LVL</b>.\n"
-            f"Ваш текущий уровень: <b>{prof['level']} LVL</b>.\n"
-            f"💡 Играйте в казино/дартс/кубик, чтобы прокачать уровень!")
-
-    user_biz = await db.get_user_businesses(uid)
-    already_owned = user_biz.get(biz_key, {}).get("count", 0)
-    if already_owned >= 1:
-        return await message.reply(
-            f"⚠️ Вы уже владеете предприятием {info['emoji']} <b>{info['name']}</b>!\n"
-            f"Доступен максимум <b>1 объект</b> каждого типа предприятия."
-        )
-    if count > 1:
-        return await message.reply("⚠️ Доступен максимум 1 объект каждого типа предприятия.")
-
-    buy_price_unit, _ = get_market_price(biz_key, is_sell=False)
-    total_cost = buy_price_unit * count
+    upgrade_cost = int(info["base_price"] * 0.60 * cur_lvl)
     bal = await db.get_coins(uid)
+    if bal < upgrade_cost:
+        return await message.reply(f"❌ Недостаточно монет! Нужно: <b>{c(upgrade_cost)}</b>, у вас: <b>{c(bal)}</b>.")
 
-    if bal < total_cost:
-        return await message.reply(
-            f"❌ Недостаточно монет.\n"
-            f"Стоимость: <b>{c(total_cost)}</b> (за {count} шт.)\n"
-            f"Ваш баланс: <b>{c(bal)}</b>")
-
-    await db.add_coins(uid, -total_cost, "biz_buy", biz_key)
-    new_count = await db.change_user_business(uid, biz_key, count)
-    new_bal = await db.get_coins(uid)
-    try:
-        core_backup.schedule_quick_backup(message.bot)
-    except Exception:
-        pass
-
-    await message.reply(
-        f"🎉 <b>Успешная покупка!</b>\n\n"
-        f"Вы приобрели: {info['emoji']} <b>{info['name']}</b> × {count} шт.\n"
-        f"Списано: <b>−{c(total_cost)}</b>\n"
-        f"Всего у вас: <b>{new_count} шт.</b>\n"
-        f"Доход: <b>+{new_count * info['income_per_min']:,} 🌑/мин</b>\n"
-        f"Баланс: <b>{c(new_bal)}</b>"
+    await db.add_coins(uid, -upgrade_cost, "biz_upgrade", f"{biz_key}:{cur_lvl+1}")
+    await db.execute(
+        "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) ON CONFLICT(user_id, biz_key) DO UPDATE SET level=?",
+        (uid, biz_key, cur_lvl + 1, cur_lvl + 1)
     )
-
-
-@router.message(Cmd("продать", "sell", section=S,
-                    usage="продать {название} [кол-во]", desc="Продать предприятие на рынке"))
-async def cmd_sell_business(message: Message, args: str = "", **kw):
-    if not await topic_ok(message):
-        return
-    uid = message.from_user.id
-    await _ensure_start(uid)
-
-    parts = (args or "").strip().split()
-    if not parts:
-        return await message.reply("Формат: <code>продать [название] [кол-во]</code>\nПример: <code>продать завод 1</code>")
-
-    count = 1
-    if parts[-1].isdigit():
-        count = max(1, int(parts[-1]))
-        name_q = " ".join(parts[:-1])
-    else:
-        name_q = " ".join(parts)
-
-    biz_key, info = find_business_by_alias(name_q)
-    if not biz_key:
-        return await message.reply("❌ Предприятие не найдено. Напишите <code>бизнесы</code>.")
-
-    user_biz = await db.get_user_businesses(uid)
-    have = user_biz.get(biz_key, {}).get("count", 0)
-    if have < count:
-        return await message.reply(f"У вас нет столько предприятий. В наличии: <b>{have} шт.</b>")
-
-    sell_price_unit, _ = get_market_price(biz_key, is_sell=True)
-    total_gain = sell_price_unit * count
-
-    await db.change_user_business(uid, biz_key, -count)
-    new_bal = await db.add_coins(uid, total_gain, "biz_sell", biz_key)
-    try:
-        core_backup.schedule_quick_backup(message.bot)
-    except Exception:
-        pass
-
+    new_inc = int(info["income_per_hour"] * (1.0 + 0.10 * cur_lvl))
+    new_cap = int(info["capacity_limit"] * (1.0 + 0.10 * cur_lvl))
     await message.reply(
-        f"🏷 <b>Предприятие ликвидировано!</b>\n\n"
-        f"Вы продали: {info['emoji']} <b>{info['name']}</b> × {count} шт. <i>(вторичный рынок б/у: -50%)</i>\n"
-        f"Выручка: <b>+{c(total_gain)}</b>\n"
-        f"Ваш новый баланс: <b>{c(new_bal)}</b>"
+        f"🎉 <b>Улучшение выполнено!</b>\n\n"
+        f"{info['emoji']} <b>{info['name']}</b> прокачан до <b>{cur_lvl+1}/16 LVL</b>!\n"
+        f"📈 Новый доход: <code>+{new_inc:,} 🪙/час</code>\n"
+        f"📦 Новый лимит склада: <code>{new_cap:,} 🪙</code>".replace(",", " ")
     )
 
 
 @router.callback_query(F.data.startswith("biz:"))
-async def cb_businesses(call: CallbackQuery):
+async def cb_business(call: CallbackQuery):
     uid = call.from_user.id
     parts = call.data.split(":")
-    action = parts[1] if len(parts) > 1 else "menu"
+    action = parts[1] if len(parts) > 1 else ""
 
-    if action in ("page", "menu", "refresh"):
+    if action in ("page", "refresh"):
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
         user_biz = await db.get_user_businesses(uid)
+        user_levels = await db.get_user_business_levels(uid)
         prof = await db.get_game_profile(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1371,33 +1656,141 @@ async def cb_businesses(call: CallbackQuery):
             pass
         return await call.answer()
 
+    if action == "card":
+        biz_key = parts[2] if len(parts) > 2 else ""
+        page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+        user_biz = await db.get_user_businesses(uid)
+        if biz_key not in user_biz or user_biz[biz_key]["count"] <= 0:
+            return await call.answer("У вас нет этого предприятия!", show_alert=True)
+        biz_lvl = await db.get_business_level(uid, biz_key)
+        buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+        uname = call.from_user.first_name or f"Игрок {uid}"
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return await call.answer()
+
+    if action == "col_one":
+        biz_key = parts[2] if len(parts) > 2 else ""
+        page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+        user_biz = await db.get_user_businesses(uid)
+        if biz_key not in user_biz or user_biz[biz_key]["count"] <= 0:
+            return await call.answer("У вас нет этого предприятия!", show_alert=True)
+
+        info = BUSINESS_TYPES.get(biz_key)
+        now = int(time.time())
+        last_col = user_biz[biz_key].get("last_collect", now)
+        time_elapsed = max(0, now - last_col)
+        biz_lvl = await db.get_business_level(uid, biz_key)
+        buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+
+        lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+        eff_hour_inc = int(info["income_per_hour"] * lvl_mult * buff_mult)
+        eff_cap = int(info["capacity_limit"] * lvl_mult)
+        profit = min(eff_cap, int(eff_hour_inc * (time_elapsed / 3600.0)))
+
+        if profit <= 0:
+            return await call.answer("⏳ Прибыль ещё не успела накопиться!", show_alert=True)
+
+        await db.update_business_collect_time(uid, [biz_key])
+        await db.add_coins(uid, profit, "biz_income", biz_key)
+
+        boost_tag = f" (⚡️ Буст x{buff_mult:.1f})" if buff_mult > 1.0 else ""
+        await call.answer(f"💰 Собрано: +{profit:,} 🪙{boost_tag}!".replace(",", " "), show_alert=True)
+
+        # Перерисовываем карточку
+        user_biz = await db.get_user_businesses(uid)
+        uname = call.from_user.first_name or f"Игрок {uid}"
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return
+
+    if action == "upg_one":
+        biz_key = parts[2] if len(parts) > 2 else ""
+        page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+        info = BUSINESS_TYPES.get(biz_key)
+        if not info:
+            return await call.answer("Предприятие не найдено")
+
+        user_biz = await db.get_user_businesses(uid)
+        if biz_key not in user_biz or user_biz[biz_key]["count"] <= 0:
+            return await call.answer("У вас нет этого предприятия!", show_alert=True)
+
+        biz_lvl = await db.get_business_level(uid, biz_key)
+        if biz_lvl >= 16:
+            return await call.answer("⭐ Максимальный 16 уровень уже достигнут!", show_alert=True)
+
+        upgrade_cost = int(info["base_price"] * 0.60 * biz_lvl)
+        bal = await db.get_coins(uid)
+        if bal < upgrade_cost:
+            return await call.answer(f"❌ Недостаточно монет! Нужно: {upgrade_cost:,} 🪙, у вас: {bal:,} 🪙".replace(",", " "), show_alert=True)
+
+        await db.add_coins(uid, -upgrade_cost, "biz_upgrade", f"{biz_key}:{biz_lvl+1}")
+        await db.execute(
+            "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) ON CONFLICT(user_id, biz_key) DO UPDATE SET level=?",
+            (uid, biz_key, biz_lvl + 1, biz_lvl + 1)
+        )
+        await call.answer(f"🎉 «{info['name']}» прокачан до {biz_lvl+1}/16 LVL!\nДоход и склад выросли на +10%!", show_alert=True)
+
+        buff_mult = await get_user_buff_multiplier(uid, "biz_mult")
+        uname = call.from_user.first_name or f"Игрок {uid}"
+        user_biz = await db.get_user_businesses(uid)
+        text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl + 1, buff_mult, page=page)
+        try:
+            await call.message.edit_text(text, reply_markup=kb)
+        except Exception:
+            pass
+        return
+
     if action == "my":
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
         user_biz = await db.get_user_businesses(uid)
+        user_levels = await db.get_user_business_levels(uid)
         tot_inc = 0
+        tot_accum = 0
+        now = int(time.time())
         owned_lines = []
+        my_btns = []
+
         for k, info in BUSINESS_TYPES.items():
             cnt = user_biz.get(k, {}).get("count", 0)
             if cnt > 0:
-                tot_inc += cnt * info["income_per_min"]
-                owned_lines.append(f"• {info['emoji']} <b>{info['name']}:</b> {cnt} шт. (<code>+{cnt*info['income_per_min']:,} 🪙/мин</code>)")
+                biz_lvl = user_levels.get(k, 1)
+                lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+                eff_inc = int(info["income_per_hour"] * lvl_mult)
+                eff_cap = int(info["capacity_limit"] * lvl_mult)
+                elapsed = max(0, now - user_biz[k].get("last_collect", now))
+                acc = min(eff_cap, int(eff_inc * (elapsed / 3600.0)))
+                tot_inc += eff_inc
+                tot_accum += acc
+                owned_lines.append(f"• {info['emoji']} <b>{info['name']}</b> ({biz_lvl}/16 ⭐): {acc:,} / {eff_cap:,} 🪙 (+{eff_inc:,} 🪙/ч)".replace(",", " "))
+                my_btns.append(InlineKeyboardButton(text=f"{info['emoji']} {info['name']}", callback_data=f"biz:card:{k}:{page}"))
 
         owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
         txt = (
-            f"🏢 <b>МОИ ПРЕДПРИЯТИЯ И НЕДВИЖИМОСТЬ</b>\n\n"
+            f"🏢 <b>МОИ ПРЕДПРИЯТИЯ И ИМУЩЕСТВО</b>\n\n"
             f"👤 <b>Владелец:</b> {mention_id(uid, call.from_user.first_name)}\n"
-            f"💵 <b>Суммарный доход:</b> <b>+{tot_inc:,} 🪙/мин</b>\n\n"
+            f"💵 <b>Суммарный доход:</b> <b>+{tot_inc:,} 🪙/час</b>\n"
+            f"📦 <b>Накоплено к сбору:</b> <b>+{tot_accum:,} 🪙</b>\n\n"
             f"{owned_txt}\n\n"
-            f"💡 <i>Собрать прибыль:</i> <code>собрать</code>\n"
-            f"💡 <i>Купить новые:</i> в каталоге предприятий"
-        )
-        my_kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="💰 Собрать прибыль", callback_data=f"biz:collect:{page}")],
-            [InlineKeyboardButton(text="◀️ Назад в каталог", callback_data=f"biz:page:{page}")],
-            [InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data="biz:home")]
-        ])
+            f"💡 <i>Нажмите на предприятие ниже, чтобы открыть его карточку:</i>"
+        ).replace(",", " ")
+
+        kb_grid = [
+            [InlineKeyboardButton(text=f"💰 Собрать всё (+{tot_accum:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}")],
+        ]
+        for i in range(0, len(my_btns), 2):
+            kb_grid.append(my_btns[i:i+2])
+        kb_grid.append([InlineKeyboardButton(text="◀️ Назад в каталог", callback_data=f"biz:page:{page}")])
+        kb_grid.append([InlineKeyboardButton(text="🔙 Вернуться в меню", callback_data="biz:home")])
+
         try:
-            await call.message.edit_text(txt, reply_markup=my_kb)
+            await call.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_grid))
         except Exception:
             pass
         return await call.answer("Мои бизнесы")
@@ -1411,24 +1804,34 @@ async def cb_businesses(call: CallbackQuery):
         total = 0
         keys = []
         biz_buff = await get_user_buff_multiplier(uid, "biz_mult")
+        user_levels = await db.get_user_business_levels(uid)
+
         for k, data in user_biz.items():
             if k in BUSINESS_TYPES and data["count"] > 0:
-                mins = min(24 * 60, max(0, int((now - data.get("last_collect", now)) // 60)))
-                if mins > 0:
-                    biz_lvl = await db.get_business_level(uid, k)
-                    multiplier = (1.0 + 0.05 * (biz_lvl - 1)) * biz_buff
-                    total += int(mins * data["count"] * BUSINESS_TYPES[k]["income_per_min"] * multiplier)
+                info = BUSINESS_TYPES[k]
+                last_col = data.get("last_collect", now)
+                time_elapsed = max(0, now - last_col)
+                biz_lvl = user_levels.get(k, 1)
+                lvl_mult = 1.0 + 0.10 * (biz_lvl - 1)
+                eff_hour_inc = int(info["income_per_hour"] * lvl_mult * biz_buff)
+                eff_cap = int(info["capacity_limit"] * lvl_mult)
+
+                profit = min(eff_cap, int(eff_hour_inc * (time_elapsed / 3600.0)))
+                if profit > 0:
+                    total += profit
                     keys.append(k)
+
         if total <= 0:
-            return await call.answer("⏳ Прибыль ещё не накопилась (начисляется каждую минуту).", show_alert=True)
+            return await call.answer("⏳ Прибыль ещё не успела накопиться!", show_alert=True)
+
         await db.update_business_collect_time(uid, keys)
         await db.add_coins(uid, total, "biz_income")
         boost_note = f" (⚡️ Буст x{biz_buff:.1f})" if biz_buff > 1.0 else ""
-        await call.answer(f"💰 Собрано: +{total:,} 🪙{boost_note}!", show_alert=True)
-        # Обновляем меню с сохранением страницы
+        await call.answer(f"💰 Собрано: +{total:,} 🪙{boost_note}!".replace(",", " "), show_alert=True)
+
         user_biz = await db.get_user_businesses(uid)
         prof = await db.get_game_profile(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1446,11 +1849,13 @@ async def cb_businesses(call: CallbackQuery):
             return await call.answer(f"🔒 Требуется {info['req_lvl']} LVL!", show_alert=True)
         user_biz = await db.get_user_businesses(uid)
         if user_biz.get(biz_key, {}).get("count", 0) >= 1:
-            return await call.answer(f"⚠️ Вы уже владеете «{info['name']}»! Максимум 1 шт.", show_alert=True)
+            return await call.answer(f"⚠️ Вы уже владеете «{info['name']}»! Открываю карточку...", show_alert=True)
+
         buy_p, _ = get_market_price(biz_key, is_sell=False)
         bal = await db.get_coins(uid)
         if bal < buy_p:
-            return await call.answer(f"Недостаточно монет! Нужно {buy_p:,} 🪙", show_alert=True)
+            return await call.answer(f"Недостаточно монет! Нужно {buy_p:,} 🪙".replace(",", " "), show_alert=True)
+
         await db.add_coins(uid, -buy_p, "biz_buy", biz_key)
         await db.change_user_business(uid, biz_key, 1)
         try:
@@ -1460,7 +1865,8 @@ async def cb_businesses(call: CallbackQuery):
             pass
         await call.answer(f"🎉 Куплено: {info['name']}!", show_alert=True)
         user_biz = await db.get_user_businesses(uid)
-        text, kb = _render_biz_menu(uid, user_biz, prof, page=page)
+        user_levels = await db.get_user_business_levels(uid)
+        text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels)
         try:
             await call.message.edit_text(text, reply_markup=kb)
         except Exception:
@@ -1468,7 +1874,6 @@ async def cb_businesses(call: CallbackQuery):
         return
 
     return await call.answer()
-
 
 
 # ═══════════════ БИЗНЕС-АУКЦИОНЫ В ЧАТЕ ═══════════════
