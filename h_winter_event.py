@@ -638,3 +638,4 @@ async def cmd_admin_view_santa_letters(message: Message, bot: Bot, **kw):
 
     await message.reply("📬 <b>ПОСЛЕДНИЕ ПИСЬМА ДЕДУ МОРОЗУ ОТ ИГРОКОВ:</b>\n\n" + "\n\n".join(lines))
 
+

@@ -8,8 +8,8 @@
   <style>
     /* CSS Variables for 5 Themes */
     :root, body.theme-winter {
-      /* Theme 1: Winter Wonderland / New Year 2027 */
-      --theme-name: "❄️ Зимняя Сказка (Winter 2027)";
+      /* Theme 1: Winter Wonderland / New Year 2026-2027 */
+      --theme-name: "❄️ Зимняя Сказка (Winter 2026-2027)";
       --bg-page: #040914;
       --bg-phone: #061124;
       --bg-card: rgba(13, 27, 56, 0.88);
@@ -252,7 +252,7 @@
       <div class="flex items-center gap-2">
         <span class="text-xs uppercase tracking-wider font-bold text-slate-300">Тема оформления:</span>
         <span id="activeThemeBadge" class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-sky-950/80 text-sky-300 border border-sky-400/50 shadow">
-          ❄️ 1. Зимняя Сказка (Winter 2027)
+          ❄️ 1. Зимняя Сказка (Winter 2026-2027)
         </span>
       </div>
       <div class="flex items-center gap-1.5">
@@ -270,7 +270,7 @@
       <button onclick="setTheme('winter')" id="btnThemeWinter" class="theme-chip active p-2 rounded-xl border border-sky-500/60 bg-sky-950/40 text-left transition flex items-center gap-1.5 shadow">
         <span class="text-base">❄️</span>
         <div>
-          <div class="leading-tight font-bold text-sky-200">1. Зимний 2027</div>
+          <div class="leading-tight font-bold text-sky-200">1. Зимний 2026-2027</div>
           <div class="text-[10px] text-sky-400">Снег & Лёд</div>
         </div>
       </button>
@@ -384,7 +384,7 @@
           <div class="flex items-center justify-between">
             <div class="space-y-1">
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40">
-                🎄 НОВОГОДНИЙ КУШ 2027
+                🎄 НОВОГОДНИЙ КУШ 2026-2027
               </span>
               <div class="font-black text-sm text-white">ВСЕ ИГРЫ БОТА MOXXI (20+ ИГР)</div>
               <div class="text-[11px] text-slate-200">Выбирай режим, ставь любую сумму без ограничений!</div>
@@ -588,7 +588,7 @@
           <div data-cat="winter" onclick="selectGame('Битва с Сантой', '🎅', 'Зимний Рейд', 5.50)" class="game-card card-theme rounded-2xl p-2.5 cursor-pointer group">
             <div class="flex items-center justify-between mb-1.5">
               <span class="text-2xl">🎅</span>
-              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-200">БОСС 2027</span>
+              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-200">БОСС 2026-2027</span>
             </div>
             <div class="font-bold text-xs text-white group-hover:text-accent transition">БОСС САНТА</div>
             <div class="text-[10px] text-slate-300">Выбей мешок подарков</div>
@@ -886,7 +886,7 @@
 
           <div class="grid grid-cols-1 gap-1.5 text-xs">
             <button onclick="setTheme('winter')" class="p-2 rounded-xl bg-sky-950/40 border border-sky-500/40 text-left flex items-center justify-between hover:border-sky-400 transition">
-              <span class="flex items-center gap-2"><span>❄️</span> <span class="font-bold text-sky-200">1. Зимняя Сказка 2027</span></span>
+              <span class="flex items-center gap-2"><span>❄️</span> <span class="font-bold text-sky-200">1. Зимняя Сказка 2026-2027</span></span>
               <span class="text-[10px] text-sky-300">Снег & Лёд</span>
             </button>
             <button onclick="setTheme('gold')" class="p-2 rounded-xl bg-amber-950/40 border border-amber-500/40 text-left flex items-center justify-between hover:border-amber-400 transition">
@@ -1006,7 +1006,7 @@
         </div>
         <div class="space-y-1.5 text-xs text-left">
           <button onclick="setTheme('winter'); closeThemeModal();" class="w-full p-2.5 rounded-xl bg-sky-950/50 border border-sky-500/40 text-sky-200 font-bold flex items-center justify-between">
-            <span>❄️ Зимняя Сказка 2027</span>
+            <span>❄️ Зимняя Сказка 2026-2027</span>
             <span class="text-[10px] text-sky-400">Снег</span>
           </button>
           <button onclick="setTheme('gold'); closeThemeModal();" class="w-full p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 font-bold flex items-center justify-between">
@@ -1040,7 +1040,7 @@
     let currentSelectedGameMult = 2.85;
 
     const themesMap = {
-      winter: { class: 'theme-winter', name: '❄️ 1. Зимняя Сказка (Winter 2027)', short: 'Зимняя Сказка ❄️', badge: 'bg-sky-950/80 text-sky-300 border-sky-400/50' },
+      winter: { class: 'theme-winter', name: '❄️ 1. Зимняя Сказка (Winter 2026-2027)', short: 'Зимняя Сказка ❄️', badge: 'bg-sky-950/80 text-sky-300 border-sky-400/50' },
       gold: { class: 'theme-gold', name: '👑 2. Royal Gold Luxury', short: 'Royal Gold 👑', badge: 'bg-amber-900/60 text-amber-300 border-amber-500/40' },
       neon: { class: 'theme-neon', name: '🔮 3. Cyber Neon 2077', short: 'Cyber Neon 🔮', badge: 'bg-purple-900/60 text-purple-300 border-purple-500/40' },
       arcade: { class: 'theme-arcade', name: '🕹 4. Synthwave Arcade', short: 'Synthwave 🕹', badge: 'bg-pink-900/60 text-pink-300 border-pink-500/40' },
@@ -1324,3 +1324,4 @@
   </script>
 </body>
 </html>
+
