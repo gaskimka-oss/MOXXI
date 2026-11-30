@@ -2034,7 +2034,7 @@ async def fetchall(sql: str, params: Iterable[Any] = ()) -> list[aiosqlite.Row]:
 
 
 # --- Пользователи ---------------------------------------------------------
-async def get_user(user_id: int) -> aiosqlite.Row:
+async def get_user(user_id: int) -> dict[str, Any]:
     row = await fetchone("SELECT * FROM users WHERE user_id=?", (user_id,))
     if row is None:
         await execute(
@@ -2042,7 +2042,7 @@ async def get_user(user_id: int) -> aiosqlite.Row:
             (user_id, START_BALANCE, int(time.time())),
         )
         row = await fetchone("SELECT * FROM users WHERE user_id=?", (user_id,))
-    return row  # type: ignore[return-value]
+    return dict(row) if row else {}
 
 
 async def get_user_lang(user_id: int) -> str:

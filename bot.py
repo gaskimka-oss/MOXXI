@@ -130,11 +130,13 @@ async def _delayed_delete_msg(msg: Message, delay: float = 2.0) -> None:
 _cleared_reply_keyboard_users: set[int] = set()
 
 async def keyboard_middleware(handler, event, data: dict):
-    """Нажатие кнопки старого нижнего меню = скрытие клавиатуры + вызов команды.
-
-    Устраняет дублирование двух меню (нижней Reply-клавиатуры и inline-меню).
-    Гарантирует, что старая нижняя клавиатура удаляется с экрана Telegram клиента.
-    """
+    """Нажатие кнопки старого нижнего меню = скрытие клавиатуры + вызов команды."""
+    if isinstance(event, Message):
+        log.info("📩 [ВХОДЯЩЕЕ СООБЩЕНИЕ] chat=%s thread=%s user=%s text=%r",
+                 event.chat.id if event.chat else None,
+                 getattr(event, "message_thread_id", None),
+                 event.from_user.id if event.from_user else None,
+                 getattr(event, "text", None))
     if isinstance(event, Message) and getattr(event.chat, "type", "") == "private":
         uid = event.from_user.id if event.from_user else 0
         text = getattr(event, "text", None) or ""

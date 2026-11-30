@@ -314,7 +314,8 @@ async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
     else:
         bonus_line = f"🎁 <b>Бонус готов!</b> Заберите <code>бонус</code>"
 
-    u_data = await db.get_user(uid)
+    u_row = await db.get_user(uid)
+    u_data = dict(u_row) if u_row else {}
     snowflakes = int(u_data.get("snowflakes", 0) or 0)
 
     txt = (

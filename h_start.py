@@ -308,28 +308,31 @@ async def cmd_start(message: Message, bot: Bot, **kw):
     except Exception:
         pass
 
-    # Парсим реферальный код из /start ref_12345 или /start r_12345
+    # Парсим параметры /start (реферальный код или deep link)
     inviter_id = 0
+    param = (kw.get("args") or "").strip()
     txt = (message.text or "").strip()
     parts = txt.split(maxsplit=1)
     if len(parts) > 1:
         param = parts[1].strip()
-        if param.startswith("ref_"):
-            try:
-                inviter_id = int(param.split("ref_")[1])
-            except Exception:
-                pass
-        elif param.startswith("r_"):
-            try:
-                inviter_id = int(param.split("r_")[1])
-            except Exception:
-                pass
+
+    if param.startswith("ref_"):
+        try:
+            inviter_id = int(param.split("ref_")[1])
+        except Exception:
+            pass
+    elif param.startswith("r_"):
+        try:
+            inviter_id = int(param.split("r_")[1])
+        except Exception:
+            pass
 
     if inviter_id and inviter_id != message.from_user.id:
         _pending_referrals[message.from_user.id] = inviter_id
 
-    u = await db.get_user(message.from_user.id)
-    if not u["verified"]:
+    u_row = await db.get_user(message.from_user.id)
+    u = dict(u_row) if u_row else {}
+    if not u.get("verified"):
         return await send_captcha(message)
 
     # Если уже верифицирован, проверяем регистрацию реферала (если первый раз)
