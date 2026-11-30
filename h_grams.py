@@ -118,16 +118,11 @@ async def _ensure_start(uid: int) -> None:
 
 
 async def get_gram_topic(chat_id: int) -> int:
-    from core_seed import MAIN_CHAT
-    default_val = "132681" if (chat_id == MAIN_CHAT or str(chat_id).endswith("3934033202")) else "0"
-    v = await db.get_setting(chat_id, "gram_topic", default_val)
+    v = await db.get_setting(chat_id, "gram_topic", "0")
     try:
-        val = int(v)
-        if val == 0 and (chat_id == MAIN_CHAT or str(chat_id).endswith("3934033202")):
-            return 132681
-        return val
-    except ValueError:
-        return 132681 if (chat_id == MAIN_CHAT or str(chat_id).endswith("3934033202")) else 0
+        return int(v)
+    except (ValueError, TypeError):
+        return 0
 
 
 def _tid(message: Message) -> int:
@@ -155,7 +150,7 @@ async def _autodel(msg: Message, delay: float = 20.0) -> None:
 
 async def topic_ok(message: Message) -> bool:
     """Проверяет тему для игр, казино, заработка, ограблений и баланса."""
-    if message.chat.type == "private":
+    if getattr(message.chat, "type", "") == "private":
         return True
 
     if not await casino_enabled(message.chat.id):
@@ -166,6 +161,10 @@ async def topic_ok(message: Message) -> bool:
         )
         return False
 
+    # В обычных группах (не форумах) разделения на темы нет — разрешено везде
+    if not getattr(message.chat, "is_forum", False):
+        return True
+
     ft = await get_gram_topic(message.chat.id)
     if ft and ft > 0:
         tid = _tid(message)
@@ -174,7 +173,8 @@ async def topic_ok(message: Message) -> bool:
             u_mention = mention(message.from_user) if message.from_user else "-"
             sent = await message.reply(
                 f"🎰 {u_mention}, <b>чтобы начать игру или посмотреть свой баланс, перейдите в тему:</b>\n"
-                f"👉 {link}",
+                f"👉 {link}\n\n"
+                f"💡 <i>Разрешить игры во всех темах: <code>игры везде</code></i>",
                 disable_web_page_preview=True
             )
             asyncio.create_task(_autodel(sent, 20.0))
@@ -279,8 +279,6 @@ async def take_bet(message: Message, raw: str, **kw) -> int | None:
 @router.message(Cmd("б", "баланс", "монеты", "коины", "граммы", "деньги", "мои монеты", "баланс монет", "мои коины", "мои граммы", "б монет", "coins", "grams", section=S,
                     usage="б", desc="Финансовый профиль и баланс"))
 async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
-    if not await topic_ok(message):
-        return
     uid, name, _ = await resolve_target(message, args, bot)
     if not uid:
         uid, name = message.from_user.id, message.from_user.first_name
@@ -341,26 +339,27 @@ async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
         ],
         [
             InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
-            InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu")
+            InlineKeyboardButton(text="🛒 Купить бизнес", callback_data=f"biz:page:1:{uid}")
         ],
         [
+            InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu"),
             InlineKeyboardButton(text="❄️ Магазин Снежинок", callback_data="buy_snowflakes_menu")
         ]
     ])
     await message.reply(txt, reply_markup=kb)
 
 
-async def _award_daily_bonus(uid: int) -> tuple[bool, str, int, float, int, int, int, bool]:
+async def _award_daily_bonus(uid: int) -> tuple[bool, str, int, float, int, int, int, bool, int, int]:
     """Начисляет ежедневный бонус с учетом серий и VIP.
 
-    Возвращает: (success, cd_text, reward, mult, bal, streak, max_streak, is_broken)
+    Возвращает: (success, cd_text, reward, mult, bal, streak, max_streak, is_broken, flakes_reward, cur_flakes)
     """
     await _ensure_start(uid)
     vip_lvl, _, vip_active = await db.get_vip_info(uid)
     cd = 3600 if (vip_active and vip_lvl >= 2) else (7200 if (vip_active and vip_lvl >= 1) else 14400)
     left = await db.cooldown_left(uid, "gram_daily", cd)
     if left:
-        return False, hms(left), 0, 0.0, 0, 0, 0, False
+        return False, hms(left), 0, 0.0, 0, 0, 0, False, 0, 0
 
     await db.execute(
         "CREATE TABLE IF NOT EXISTS daily_streaks ("
@@ -413,17 +412,25 @@ async def _award_daily_bonus(uid: int) -> tuple[bool, str, int, float, int, int,
 
     reward = int(DAILY_COINS * mult)
     bal = await db.add_balance(uid, reward, "daily_bonus")
+
+    # Зимний сезон 2026-2027: щедрое начисление снежинок за ежедневный вход
+    from h_buff_market import get_user_buff_multiplier
+    s_buff = await get_user_buff_multiplier(uid, "snow_mult")
+    base_flakes = max(5, int(round(5 * mult)))
+    flakes_reward = max(1, int(round(base_flakes * s_buff)))
+    cur_flakes = await db.add_user_snowflakes(uid, flakes_reward)
+
     await db.set_cooldown(uid, "gram_daily")
-    return True, "", reward, mult, bal, streak, max_streak, is_broken
+    return True, "", reward, mult, bal, streak, max_streak, is_broken, flakes_reward, cur_flakes
 
 
 @router.message(Cmd("бонус", "бонус монет", "бонус коинов", "бонус грамм", "монеты бонус", "ежедневный бонус", "дейлик", "стрик", section=S,
-                    usage="бонус", desc=f"Ежедневный бонус с серией (до {DAILY_COINS * 4:,} монет)"))
+                    usage="бонус", desc=f"Ежедневный бонус с серией (до {DAILY_COINS * 4:,} монет + ❄️ Снежинки)"))
 async def cmd_daily(message: Message, **kw):
     if not await topic_ok(message):
         return
     uid = message.from_user.id
-    success, cd_text, reward, mult, bal, streak, max_streak, is_broken = await _award_daily_bonus(uid)
+    success, cd_text, reward, mult, bal, streak, max_streak, is_broken, flakes_reward, cur_flakes = await _award_daily_bonus(uid)
     if not success:
         return await message.reply(f"⏳ Бонус уже получен.\nСледующий через <b>{cd_text}</b>")
 
@@ -437,6 +444,7 @@ async def cmd_daily(message: Message, **kw):
         f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС!</b>\n\n"
         f"{broken_text}"
         f"💰 Начислено: <b>+{c(reward)}</b> (множитель: <b>x{mult:.1f}</b>) 🎉\n"
+        f"❄️ Снежинки: <b>+{flakes_reward} ❄️ Снежинок</b> (баланс: <b>{cur_flakes:,} ❄️</b>)\n"
         f"💳 Баланс: <b>{c(bal)}</b>\n\n"
         f"🔥 <b>Серия посещений: {streak}-й день подряд!</b>\n"
         f"Цикл: [{p_bar}] ({cycle_day}/7 дней){jackpot_text}\n"
@@ -448,12 +456,12 @@ async def cmd_daily(message: Message, **kw):
 @router.callback_query(F.data == "gram:daily_claim")
 async def cb_gram_daily_claim(call: CallbackQuery):
     uid = call.from_user.id
-    success, cd_text, reward, mult, bal, streak, max_streak, is_broken = await _award_daily_bonus(uid)
+    success, cd_text, reward, mult, bal, streak, max_streak, is_broken, flakes_reward, cur_flakes = await _award_daily_bonus(uid)
     if not success:
         return await call.answer(f"⏳ Бонус уже получен.\nСледующий через {cd_text}", show_alert=True)
 
     await call.answer(
-        f"🎁 Ежедневный бонус получен!\n+{c(reward)} (x{mult:.1f})\nСерия: {streak} дн.\nБаланс: {c(bal)}",
+        f"🎁 Ежедневный бонус получен!\n+{c(reward)} (x{mult:.1f})\n❄️ +{flakes_reward} Снежинок!\nСерия: {streak} дн.\nБаланс: {c(bal)}",
         show_alert=True
     )
 
@@ -497,7 +505,11 @@ async def cb_gram_daily_claim(call: CallbackQuery):
             ],
             [
                 InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
-                InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu")
+                InlineKeyboardButton(text="🛒 Купить бизнес", callback_data=f"biz:page:1:{uid}")
+            ],
+            [
+                InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu"),
+                InlineKeyboardButton(text="❄️ Магазин Снежинок", callback_data="buy_snowflakes_menu")
             ]
         ])
         await call.message.edit_text(txt, reply_markup=kb)
@@ -870,11 +882,9 @@ def _render_biz_menu(
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-@router.message(Cmd("бизнесы", "бизнес", "б", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
+@router.message(Cmd("бизнесы", "бизнес", "биз", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
                     usage="бизнесы [название]", desc="Рынок предприятий, карточка бизнеса и сбор прибыли"))
 async def cmd_businesses(message: Message, args: str = "", **kw):
-    if not await topic_ok(message):
-        return
     uid = message.from_user.id
     await _ensure_start(uid)
     user_biz = await db.get_user_businesses(uid)

@@ -5,6 +5,7 @@ import asyncio
 import html
 import random
 import time
+import urllib.parse
 
 from aiogram import Bot, F, Router
 from aiogram.filters import CommandStart
@@ -370,6 +371,35 @@ async def cmd_start(message: Message, bot: Bot, **kw):
         )
         return await message.reply(text_msg, reply_markup=kb_group)
 
+    # Прямой переход в WebApp из бесед или по кнопке
+    if param in ("games", "app", "webapp"):
+        uname = message.from_user.first_name or "Игрок"
+        safe_name = urllib.parse.quote(uname)
+        bal = int(u.get("balance", 1000) or 1000)
+        user_url = f"https://gaskimka-oss.github.io/MOXXI/?user={safe_name}&balance={bal}&platform=telegram&uid={message.from_user.id}"
+        kb_app = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📱 🎮 ЗАПУСТИТЬ КАТАЛОГ ИГР WEB APP", web_app=WebAppInfo(url=user_url))],
+            [InlineKeyboardButton(text="💎 Главное меню бота", callback_data="h:send:меню")]
+        ])
+        return await message.answer(
+            "📱 ✨ <b>ИНТЕРАКТИВНЫЙ TELEGRAM MINI APP</b> ✨ 📱\n"
+            "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+            "Добро пожаловать в визуальный каталог игр Мокси!\n\n"
+            "🎮 <b>Внутри приложения:</b> Колесо Фортуны, Слоты 777, Мины, Краш-ракета и Терминал команд!\n\n"
+            "👇 <b>Нажмите кнопку ниже, чтобы запустить приложение:</b>",
+            reply_markup=kb_app
+        )
+
+    # Если язык уже выбран или пользователь уже зарегистрирован — сразу открываем Главное Меню
+    if u.get("lang"):
+        try:
+            await message.answer("🧹 <i>Интерфейс обновлен: открыто главное меню.</i>", reply_markup=kb.hide())
+        except Exception:
+            pass
+        return await message.answer(await main_text(message.from_user.first_name, u),
+                                    reply_markup=await main_kb(message.from_user.id, me.username))
+
+    # Выбор языка показывается ТОЛЬКО один раз новым пользователям без сохраненного языка
     try:
         await message.answer("🧹 <i>Интерфейс обновлен: выбор языка.</i>", reply_markup=kb.hide())
     except Exception:

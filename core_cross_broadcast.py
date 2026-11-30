@@ -28,16 +28,47 @@ log = logging.getLogger("cross_broadcast")
 
 # Настройки токенов
 def _get_vk_token() -> str:
-    return os.getenv("VK_BOT_TOKEN", "").strip()
+    t = os.getenv("VK_BOT_TOKEN", "").strip()
+    if not t:
+        try:
+            from dotenv import dotenv_values
+            env_p = os.path.abspath("../moxxivk/.env")
+            if os.path.exists(env_p):
+                t = dotenv_values(env_p).get("VK_BOT_TOKEN", "").strip()
+        except Exception:
+            pass
+    return t
 
 def _get_dc_token() -> str:
-    return os.getenv("DISCORD_BOT_TOKEN", "").strip() or os.getenv("DISCORD_TOKEN", "").strip()
+    t = os.getenv("DISCORD_BOT_TOKEN", "").strip() or os.getenv("DISCORD_TOKEN", "").strip()
+    if not t:
+        try:
+            from dotenv import dotenv_values
+            env_p = os.path.abspath("../moxxidc/.env")
+            if os.path.exists(env_p):
+                vals = dotenv_values(env_p)
+                t = vals.get("DISCORD_BOT_TOKEN", "").strip() or vals.get("DISCORD_TOKEN", "").strip()
+        except Exception:
+            pass
+    return t
 
 def _get_max_token() -> str:
-    return os.getenv("MAX_BOT_TOKEN", "").strip()
+    t = os.getenv("MAX_BOT_TOKEN", "").strip()
+    if not t:
+        try:
+            from dotenv import dotenv_values
+            env_p = os.path.abspath("../moxximax/.env")
+            if os.path.exists(env_p):
+                t = dotenv_values(env_p).get("MAX_BOT_TOKEN", "").strip()
+        except Exception:
+            pass
+    return t
 
 def _find_db(name: str) -> str:
+    folder = name.replace("_", "")
     candidates = [
+        os.path.abspath(rf"C:\Users\eiema\OneDrive\Desktop\{folder}\data\{name}.db"),
+        os.path.abspath(rf"../{folder}/data/{name}.db"),
         os.path.abspath(rf"C:\Users\eiema\OneDrive\Desktop\{name}\data\{name}.db"),
         os.path.abspath(rf"../{name}/data/{name}.db"),
         os.path.abspath(rf"/app/data/{name}.db"),

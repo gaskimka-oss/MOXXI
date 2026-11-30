@@ -24,15 +24,15 @@ S = 32  # Раздел 32: Инфо, справка и Mini App
 DEFAULT_WEBAPP_URL = os.getenv("WEBAPP_URL", "https://gaskimka-oss.github.io/MOXXI/").strip()
 
 
-def _get_webapp_kb(url: str | None = None, is_group: bool = False) -> InlineKeyboardMarkup:
+def _get_webapp_kb(url: str | None = None, is_group: bool = True) -> InlineKeyboardMarkup:
     target_url = url or DEFAULT_WEBAPP_URL
     if not target_url.startswith("https://"):
         target_url = "https://gaskimka-oss.github.io/MOXXI/"
 
     # В группах и беседах Telegram Bot API запрещает inline web_app кнопки (BUTTON_TYPE_INVALID).
-    # Для групп используем прямую ссылку на бота или WebApp url!
-    if is_group or "t.me/" in target_url:
-        link = target_url if "t.me/" in target_url else "https://t.me/moxxichat_bot?start=games"
+    # Для групп используем startapp ссылку: https://t.me/moxxichat_bot?startapp=games
+    if is_group:
+        link = target_url if "t.me/" in target_url else "https://t.me/moxxichat_bot?startapp=games"
         top_btn = InlineKeyboardButton(text="📱 🎮 ОТКРЫТЬ КАТАЛОГ ИГР В WEB APP", url=link)
     else:
         top_btn = InlineKeyboardButton(text="📱 🎮 ОТКРЫТЬ КАТАЛОГ ИГР В WEB APP", web_app=WebAppInfo(url=target_url))
@@ -54,7 +54,7 @@ def _get_webapp_kb(url: str | None = None, is_group: bool = False) -> InlineKeyb
                     usage="апп", desc="📱 Открыть интерактивный Telegram Mini App (Казино и Игры)"))
 async def cmd_open_webapp(message: Message, bot: Bot, **kw):
     u = await db.get_user(message.from_user.id) or {}
-    bal = int(u.get("balance", 1000))
+    bal = int(u.get("balance", 1000) or 1000)
     uname = message.from_user.first_name or "Игрок"
     safe_name = urllib.parse.quote(uname)
     user_url = f"https://gaskimka-oss.github.io/MOXXI/?user={safe_name}&balance={bal}&platform=telegram&uid={message.from_user.id}"
@@ -72,7 +72,8 @@ async def cmd_open_webapp(message: Message, bot: Bot, **kw):
         "• ⌨️ <b>Терминал Команд</b> — быстрый запуск любых действий в чате в 1 клик!\n\n"
         "👇 <i>Нажмите кнопку ниже, чтобы запустить приложение:</i>"
     )
-    await message.reply(text, reply_markup=_get_webapp_kb(user_url))
+    is_grp = (message.chat.type != "private")
+    await message.reply(text, reply_markup=_get_webapp_kb(user_url, is_group=is_grp))
 
 
 @router.message(F.web_app_data)

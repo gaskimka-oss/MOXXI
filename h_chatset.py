@@ -603,50 +603,8 @@ async def get_sms_topic(chat_id: int) -> int:
 
 
 async def prune_dead_topics(bot: Bot, chat_id: int):
-    """Проверяет зарегистрированные темы в Telegram. Если тема была удалена в Telegram,
-    автоматически удаляет её из chat_forum_topics и сбрасывает соответствующую привязку в 0."""
-    try:
-        from aiogram.exceptions import TelegramBadRequest
-        rows = await db.get_known_chat_topics(chat_id)
-        sys_keys = ["sms_topic", "rules_topic", "boss_topic", "gram_topic", "form_topic"]
-        settings_tids: dict[int, list[str]] = {}
-        for k in sys_keys:
-            val = await db.get_setting(chat_id, k, "0")
-            if val and str(val).isdigit() and int(val) > 0:
-                tid = int(val)
-                settings_tids.setdefault(tid, []).append(k)
-
-        all_tids = set(r["thread_id"] for r in rows) | set(settings_tids.keys())
-        if not all_tids:
-            return
-
-        name_by_tid = {r["thread_id"]: r["name"] for r in rows}
-
-        async def verify(tid: int):
-            try:
-                nm = name_by_tid.get(tid) or f"Тема #{tid}"
-                # edit_forum_topic бросает TOPIC_ID_INVALID / TOPIC_DELETED если ветка удалена
-                await bot.edit_forum_topic(chat_id=chat_id, message_thread_id=tid, name=nm)
-                return (tid, True)
-            except TelegramBadRequest as e:
-                err = (e.message or "").lower()
-                if "topic_id_invalid" in err or "topic_deleted" in err or "not found" in err:
-                    return (tid, False)
-                return (tid, True)
-            except Exception:
-                return (tid, True)
-
-        results = await asyncio.gather(*(verify(t) for t in all_tids), return_exceptions=True)
-        for res in results:
-            if isinstance(res, tuple):
-                tid, alive = res
-                if not alive:
-                    await db.execute("DELETE FROM chat_forum_topics WHERE chat_id=? AND thread_id=?", (chat_id, tid))
-                    if tid in settings_tids:
-                        for k in settings_tids[tid]:
-                            await db.set_setting(chat_id, k, "0")
-    except Exception:
-        pass
+    """Безопасная проверка: никогда не вызывает edit_forum_topic и не переименовывает темы чата."""
+    return
 
 
 @router.message(Cmd("автонастройка", "автонастройка группы", "автонастройка чата", "автосетап", "автонастройка тем",

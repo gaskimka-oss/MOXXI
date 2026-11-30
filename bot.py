@@ -107,8 +107,6 @@ import h_custom_donates as custom_donates
 import h_whisper_anon as whisper_anon
 import h_command_discovery as command_discovery
 import h_buff_market as buff_market
-import h_admin_tools_pro as admin_tools_pro
-import h_community_systems_pro as community_systems_pro
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
@@ -711,8 +709,6 @@ async def main() -> None:
     dp.include_router(moxxi_3_0.router)
     dp.include_router(moxxi_apex.router)
     dp.include_router(passive.router)
-    dp.include_router(admin_tools_pro.router)
-    dp.include_router(community_systems_pro.router)
 
     me = None
     attempt = 0

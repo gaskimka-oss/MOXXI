@@ -2155,12 +2155,19 @@ async def automod_filter_and_duty_check(message: Message, bot: Bot):
     chat_title = message.chat.title or "Группа"
 
     try:
-        # 0. ПРОВЕРКА НА ТЕМУ ИИ В ШТАБЕ СТАФФА (ОТВЕТ БЕЗ КОМАНД, АВТОМОД ОТКЛЮЧЕН):
+        # 0. ПРОВЕРКА НА ТЕМУ ИИ В ШТАБЕ СТАФФА:
         staff_cid, staff_tid = await get_ai_topic_info()
         msg_tid = getattr(message, "message_thread_id", None)
-        if staff_cid and chat_id == staff_cid and staff_tid and msg_tid == staff_tid:
-            if text.startswith("!") or text.startswith("/"):
-                raise SkipHandler()  # Пропускаем команды к роутеру команд
+        # Ветка 4 — это общее общение/СМС, она ни при каких условиях не должна быть штабом ИИ!
+        if staff_cid and chat_id == staff_cid and staff_tid and msg_tid == staff_tid and staff_tid != 4:
+            from core_registry import ALL_NAMES, PREFIX_CHARS, PREFIX_WORDS
+            clean_first = text.strip().lower().split(maxsplit=1)[0].lstrip("!./")
+            if (
+                any(text.startswith(p) for p in PREFIX_CHARS)
+                or any(clean_first.startswith(w) for w in PREFIX_WORDS)
+                or clean_first in ALL_NAMES
+            ):
+                raise SkipHandler()  # Пропускаем любые команды бота к их роутерам
             await handle_staff_ai_topic_message(message, bot)
             return
 

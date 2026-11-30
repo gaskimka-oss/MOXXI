@@ -16,6 +16,7 @@ import db
 from core_registry import Cmd
 from utils import mention, mention_id
 from h_buff_market import get_user_buff_multiplier
+from h_grams import topic_ok
 
 router = Router(name="winter_event")
 
@@ -26,7 +27,7 @@ WINTER_START_TS = 1796072400
 WINTER_END_TS   = 1798750800
 
 # Тестовый режим для владельца бота (Гасима)
-_winter_test_mode: bool = False
+_winter_test_mode: bool = True
 
 # Кулдаун на броски снежками (user_id -> timestamp)
 _snowball_cooldowns: dict[int, float] = {}
@@ -171,6 +172,9 @@ async def cmd_tree(message: Message, **kw):
             "🎄 Команда <code>елка</code> работает только в беседах (группах)!\n"
             "👉 В личке с ботом используй команду <code>реф</code>, чтобы получать награды за приглашенных друзей!"
         )
+
+    if not await topic_ok(message):
+        return
 
     if not is_winter_active():
         time_left = time_until_str(WINTER_START_TS)
@@ -317,6 +321,9 @@ async def cb_winter_top(call: CallbackQuery):
 async def cmd_snowball(message: Message, bot: Bot, **kw):
     if message.chat.type == "private":
         return await message.reply("❄️ Кидаться снежками можно только в беседах!")
+
+    if not await topic_ok(message):
+        return
 
     if not is_winter_active():
         return await message.reply("❄️ Снежные битвы откроются 1 декабря вместе со стартом зимнего сезона!")
