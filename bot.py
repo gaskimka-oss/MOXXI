@@ -603,6 +603,7 @@ async def main() -> None:
 
     @dp.error()
     async def global_error_handler(event: ErrorEvent):
+        log.exception("💥 [GLOBAL DISPATCHER ERROR]: %s | update=%r", event.exception, getattr(event, "update", None))
         try:
             await telemetry.log_unhandled_error(event)
         except Exception as e_err:
@@ -730,8 +731,9 @@ async def main() -> None:
             await asyncio.sleep(5)
 
     from core_registry import REGISTRY
-    log.info("Запущен @%s | команд: %d | владелец: %s",
-             me.username, len(REGISTRY), config.OWNER_ID)
+    from h_botinfo import get_git_commit
+    log.info("Запущен @%s (коммит %s) | команд: %d | владелец: %s",
+             me.username, get_git_commit(), len(REGISTRY), config.OWNER_ID)
 
     async def _pub_docs():
         try:

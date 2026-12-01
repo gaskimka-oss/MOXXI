@@ -179,6 +179,9 @@ async def access_middleware(handler, event, data: dict):
         verdict = await check(event, bot, key, int(data.get("cmd_rank") or 0),
                               bool(data.get("had_prefix", True)))
         if verdict is not None:
+            import logging
+            logging.getLogger("moxxibot").warning("🔒 [ДК БЛОКИРОВКА] key=%r rank_needed=%r user=%s verdict=%r",
+                                                  key, data.get("cmd_rank"), uid, verdict)
             try:
                 import core_telemetry as telemetry
                 await telemetry.log_command_blocked(event, key, "perm_denied", verdict or "Недостаточно прав (ранг/ДК)")
@@ -226,6 +229,8 @@ async def access_middleware(handler, event, data: dict):
             except Exception:
                 gate_ok = True
             if not gate_ok:
+                import logging
+                logging.getLogger("moxxibot").warning("📝 [АНКЕТА БЛОКИРОВКА] key=%r user=%s", key, uid)
                 try:
                     import core_telemetry as telemetry
                     await telemetry.log_command_blocked(event, key, "form_gate", "Участник не заполнил описание/анкету")

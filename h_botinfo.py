@@ -68,6 +68,14 @@ async def measure_ping(bot: Bot) -> float:
         return -1.0
 
 
+def get_git_commit() -> str:
+    try:
+        import subprocess
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL).decode().strip()
+    except Exception:
+        return "release"
+
+
 async def bot_status_text(bot: Bot, message: Message | None = None) -> str:
     me = None
     try:
@@ -90,6 +98,7 @@ async def bot_status_text(bot: Bot, message: Message | None = None) -> str:
     icon, grade = ping_grade(ms) if ms >= 0 else ("🔴", "нет связи")
 
     ping_line = f"{ms:.0f} мс ({grade})" if ms >= 0 else "нет связи"
+    ver_tag = get_git_commit()
 
     if message and message.chat and message.chat.type in ("group", "supergroup"):
         cid = message.chat.id
@@ -111,7 +120,7 @@ async def bot_status_text(bot: Bot, message: Message | None = None) -> str:
             f"⚙️ Команд: <b>{len(REGISTRY)}</b>\n"
             f"👥 Участников в группе: <b>{members_cnt}</b>\n"
             f"✉️ Сообщений в группе: <b>{chat_msgs}</b>\n\n"
-            f"🐍 Python {platform.python_version()}\n"
+            f"🐍 Python {platform.python_version()} | 🔖 <code>{ver_tag}</code>\n"
             f"📖 Все команды — <code>команды</code>")
     else:
         return (
@@ -121,7 +130,7 @@ async def bot_status_text(bot: Bot, message: Message | None = None) -> str:
             f"{icon} Пинг: <b>{ping_line}</b>\n"
             f"⏱ Аптайм: <b>{uptime_str()}</b>\n\n"
             f"⚙️ Команд: <b>{len(REGISTRY)}</b>\n\n"
-            f"🐍 Python {platform.python_version()}\n"
+            f"🐍 Python {platform.python_version()} | 🔖 <code>{ver_tag}</code>\n"
             f"📖 Все команды — <code>команды</code>")
 
 

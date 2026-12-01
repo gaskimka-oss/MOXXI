@@ -109,8 +109,10 @@ def find_business_by_alias(query: str) -> tuple[str | None, dict | None]:
 
 async def _ensure_start(uid: int) -> None:
     """Первый вход — выдаём стартовые монеты."""
+    if not uid:
+        return
     u = await db.get_user(uid)
-    if u["grams"] == 0:
+    if not u or u.get("grams", 0) == 0:
         row = await db.fetchone(
             "SELECT 1 FROM log WHERE user_id=? AND action='gram_start'", (uid,))
         if not row:
@@ -279,75 +281,100 @@ async def take_bet(message: Message, raw: str, **kw) -> int | None:
 @router.message(Cmd("б", "баланс", "монеты", "коины", "граммы", "деньги", "мои монеты", "баланс монет", "мои коины", "мои граммы", "б монет", "coins", "grams", section=S,
                     usage="б", desc="Финансовый профиль и баланс"))
 async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
-    uid, name, _ = await resolve_target(message, args, bot)
-    if not uid:
-        uid, name = message.from_user.id, message.from_user.first_name
-    await _ensure_start(uid)
+    try:
+        uid, name, _ = await resolve_target(message, args, bot)
+        if not uid:
+            if message.from_user:
+                uid, name = message.from_user.id, message.from_user.first_name
+            elif message.sender_chat:
+                uid, name = message.sender_chat.id, message.sender_chat.title
+            else:
+                uid, name = 0, "Игрок"
 
-    bal = await db.get_balance(uid)
+        if uid:
+            await _ensure_start(uid)
 
-    # Игровой уровень и опыт
-    prof = await db.get_game_profile(uid)
-    lvl = prof["level"]
-    xp = prof["xp"]
-    next_xp = prof["next_xp"]
-    pct = prof["progress_pct"]
-    bar_len = 10
-    filled = int((pct / 100) * bar_len)
-    bar = "▰" * filled + "▱" * (bar_len - filled)
+        bal = await db.get_balance(uid) if uid else 0
 
-    # Бизнесы и пассивный доход
-    user_biz = await db.get_user_businesses(uid)
-    total_biz = sum(b["count"] for b in user_biz.values())
-    income_hour = sum(user_biz[k]["count"] * BUSINESS_TYPES[k]["income_per_hour"] for k in user_biz if k in BUSINESS_TYPES)
+        # Игровой уровень и опыт
+        prof = await db.get_game_profile(uid) if uid else {}
+        lvl = int(prof.get("level", 1) or 1)
+        xp = int(prof.get("xp", 0) or 0)
+        next_xp = int(prof.get("next_xp", 10) or 10)
+        pct = int(prof.get("progress_pct", 0) or 0)
+        bar_len = 10
+        filled = int((pct / 100) * bar_len)
+        bar = "▰" * filled + "▱" * (bar_len - filled)
 
-    # Проверка защиты мешка
-    hide_left = await db.cooldown_left(uid, "bag_hidden", 5 * 3600)
-    bag_status = f"🛡 Защищён ({hms(hide_left)})" if hide_left else "🔓 Открыт для воров"
+        # Бизнесы и пассивный доход
+        user_biz = await db.get_user_businesses(uid) if uid else {}
+        total_biz = sum(int(b.get("count", 0) or 0) for b in user_biz.values()) if user_biz else 0
+        income_hour = sum(int(user_biz[k].get("count", 0) or 0) * BUSINESS_TYPES[k]["income_per_hour"]
+                          for k in user_biz if k in BUSINESS_TYPES) if user_biz else 0
 
-    # Бонус
-    vip_lvl, _, vip_active = await db.get_vip_info(uid)
-    cd = 3600 if (vip_active and vip_lvl >= 2) else (7200 if (vip_active and vip_lvl >= 1) else 14400)
-    left_bonus = await db.cooldown_left(uid, "gram_daily", cd)
-    if left_bonus:
-        bonus_line = f"⏳ Бонус через: <b>{hms(left_bonus)}</b>"
-    else:
-        bonus_line = f"🎁 <b>Бонус готов!</b> Заберите <code>бонус</code>"
+        # Проверка защиты мешка
+        hide_left = await db.cooldown_left(uid, "bag_hidden", 5 * 3600) if uid else 0
+        bag_status = f"🛡 Защищён ({hms(hide_left)})" if hide_left else "🔓 Открыт для воров"
 
-    u_row = await db.get_user(uid)
-    u_data = dict(u_row) if u_row else {}
-    snowflakes = int(u_data.get("snowflakes", 0) or 0)
+        # Бонус
+        vip_lvl, _, vip_active = await db.get_vip_info(uid) if uid else (0, 0, False)
+        cd = 3600 if (vip_active and vip_lvl >= 2) else (7200 if (vip_active and vip_lvl >= 1) else 14400)
+        left_bonus = await db.cooldown_left(uid, "gram_daily", cd) if uid else 0
+        if left_bonus:
+            bonus_line = f"⏳ Бонус через: <b>{hms(left_bonus)}</b>"
+        else:
+            bonus_line = f"🎁 <b>Бонус готов!</b> Заберите <code>бонус</code>"
 
-    txt = (
-        f"❄️ ══ 🎄 ══ 🎁 <b>ЗИМНИЙ БАЛАНС 2026-2027</b> 🎁 ══ 🎄 ══ ❄️\n"
-        f"👤 {mention_id(uid, name)}\n\n"
-        f"🌑 <b>Баланс:</b> <code>{c(bal)}</code>\n"
-        f"❄️ <b>Снежинки:</b> <b>{snowflakes:,} ❄️</b>\n\n"
-        f"🎮 <b>Игровой уровень:</b> <b>{lvl} LVL</b> ({xp}/{next_xp} XP)\n"
-        f"📊 Прогресс: <code>[{bar}]</code> {pct}%\n"
-        f"🎲 Сыграно игр: <b>{prof['games_played']}</b> (побед: {prof['games_won']})\n\n"
-        f"🏢 <b>Предприятия:</b> <b>{total_biz} шт.</b>\n"
-        f"💵 Доход: <b>+{income_hour:,} 🌑/час</b>\n"
-        f"🔒 Мешок: <b>{bag_status}</b>\n\n"
-        f"{bonus_line}\n"
-        f"💡 <i>Команды:</i> <code>бизнесы</code> · <code>игры</code> · <code>скрыть мешок</code> · <code>купить снежинки</code>"
-    )
+        u_row = await db.get_user(uid) if uid else {}
+        u_data = dict(u_row) if u_row else {}
+        snowflakes = int(u_data.get("snowflakes", 0) or 0)
 
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="🎁 Забрать бонус", callback_data="gram:daily_claim"),
-            InlineKeyboardButton(text="💰 Собрать прибыль", callback_data=f"biz:collect:1:{uid}")
-        ],
-        [
-            InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
-            InlineKeyboardButton(text="🛒 Купить бизнес", callback_data=f"biz:page:1:{uid}")
-        ],
-        [
-            InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu"),
-            InlineKeyboardButton(text="❄️ Магазин Снежинок", callback_data="buy_snowflakes_menu")
-        ]
-    ])
-    await message.reply(txt, reply_markup=kb)
+        txt = (
+            f"❄️ ══ 🎄 ══ 🎁 <b>ЗИМНИЙ БАЛАНС 2026-2027</b> 🎁 ══ 🎄 ══ ❄️\n"
+            f"👤 {mention_id(uid, name)}\n\n"
+            f"🌑 <b>Баланс:</b> <code>{c(bal)}</code>\n"
+            f"❄️ <b>Снежинки:</b> <b>{snowflakes:,} ❄️</b>\n\n"
+            f"🎮 <b>Игровой уровень:</b> <b>{lvl} LVL</b> ({xp}/{next_xp} XP)\n"
+            f"📊 Прогресс: <code>[{bar}]</code> {pct}%\n"
+            f"🎲 Сыграно игр: <b>{prof.get('games_played', 0)}</b> (побед: {prof.get('games_won', 0)})\n\n"
+            f"🏢 <b>Предприятия:</b> <b>{total_biz} шт.</b>\n"
+            f"💵 Доход: <b>+{income_hour:,} 🌑/час</b>\n"
+            f"🔒 Мешок: <b>{bag_status}</b>\n\n"
+            f"{bonus_line}\n"
+            f"💡 <i>Команды:</i> <code>бизнесы</code> · <code>игры</code> · <code>скрыть мешок</code> · <code>купить снежинки</code>"
+        )
+
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🎁 Забрать бонус", callback_data="gram:daily_claim"),
+                InlineKeyboardButton(text="💰 Собрать прибыль", callback_data=f"biz:collect:1:{uid}")
+            ],
+            [
+                InlineKeyboardButton(text="🏢 Мои бизнесы", callback_data=f"biz:my:1:{uid}"),
+                InlineKeyboardButton(text="🛒 Купить бизнес", callback_data=f"biz:page:1:{uid}")
+            ],
+            [
+                InlineKeyboardButton(text="🎰 Игры и Казино", callback_data="games:menu"),
+                InlineKeyboardButton(text="❄️ Магазин Снежинок", callback_data="buy_snowflakes_menu")
+            ]
+        ])
+        try:
+            await message.reply(txt, reply_markup=kb, disable_web_page_preview=True)
+        except Exception as e_send:
+            import logging
+            logging.getLogger("moxxibot").warning("Сбой отправки баланса с клавиатурой: %s. Пробую без разметки...", e_send)
+            try:
+                await message.reply(txt, disable_web_page_preview=True)
+            except Exception as e_send2:
+                logging.getLogger("moxxibot").exception("Сбой отправки текста баланса: %s", e_send2)
+                await message.answer(txt, disable_web_page_preview=True)
+    except Exception as e_main:
+        import logging
+        logging.getLogger("moxxibot").exception("💥 Критический сбой в cmd_balance: %s", e_main)
+        try:
+            await message.reply(f"⚠️ <b>Ошибка отображения баланса:</b> <code>{html.escape(str(e_main))}</code>", disable_web_page_preview=True)
+        except Exception:
+            pass
 
 
 async def _award_daily_bonus(uid: int) -> tuple[bool, str, int, float, int, int, int, bool, int, int]:
