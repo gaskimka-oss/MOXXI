@@ -2365,9 +2365,17 @@ async def cmd_create_poll(message: Message, bot: Bot, args: str = "", **kw):
                     section=S_ADMIN, rank=0,
                     desc="🚀 Официальный манифест и полный список глобального обновления MOXXI 3.0"))
 async def cmd_global_update_3_0_manifest(message: Message, bot: Bot, args: str = "", **kw):
+    webapp_btn = InlineKeyboardButton(text="🎮 Игры и Казино", callback_data="nav_games")
+    w_url = getattr(config, "WEBAPP_URL", "") if 'config' in globals() else ""
+    if w_url and str(w_url).startswith("https://"):
+        if message.chat.type == "private":
+            from aiogram.types import WebAppInfo
+            webapp_btn = InlineKeyboardButton(text="🎮 Открыть Web App 3.0", web_app=WebAppInfo(url=str(w_url)))
+        else:
+            webapp_btn = InlineKeyboardButton(text="🎮 Открыть Web App 3.0", url="https://t.me/moxxichat_bot?start=webapp")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="🎮 Открыть Web App 3.0", web_app={"url": config.WEBAPP_URL} if hasattr(config, "WEBAPP_URL") and config.WEBAPP_URL else None) if hasattr(config, "WEBAPP_URL") and config.WEBAPP_URL else InlineKeyboardButton(text="🎮 Игры и Казино", callback_data="nav_games"),
+            webapp_btn,
             InlineKeyboardButton(text="🚀 Ракета (Краш)", callback_data="nav_crash")
         ],
         [

@@ -1453,6 +1453,26 @@ async def _migrate() -> None:
             ("reward_type", "TEXT NOT NULL DEFAULT 'coins'"),
             ("duration_days", "INTEGER NOT NULL DEFAULT 0"),
         ],
+        "user_businesses": [
+            ("count", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_collect", "INTEGER NOT NULL DEFAULT 0"),
+            ("purchased_at", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+        "game_stats": [
+            ("xp", "INTEGER NOT NULL DEFAULT 0"),
+            ("games_played", "INTEGER NOT NULL DEFAULT 0"),
+            ("games_won", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+        "vip": [
+            ("until", "INTEGER"),
+            ("level", "INTEGER DEFAULT 1"),
+        ],
+        "chat_profiles": [
+            ("real_name", "TEXT"), ("country", "TEXT"), ("tz", "TEXT"),
+            ("family", "TEXT"), ("nick2", "TEXT"), ("gender", "TEXT"),
+            ("custom", "TEXT"), ("custom_by", "INTEGER"), ("custom_ts", "INTEGER"),
+            ("filled", "INTEGER NOT NULL DEFAULT 0"), ("filled_ts", "INTEGER"),
+        ],
     }
     for table, cols in wanted.items():
         try:

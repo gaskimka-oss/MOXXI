@@ -600,6 +600,7 @@ async def main() -> None:
         log.warning("merge auto-apply: %s", e_merge)
 
     dp = Dispatcher()
+    bot._dp = dp
 
     @dp.error()
     async def global_error_handler(event: ErrorEvent):

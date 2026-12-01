@@ -325,7 +325,7 @@ async def _bet_of(message: Message, raw: str) -> int | None:
             f"Ваш баланс: <b>{money(u['balance'])}</b>\n\n"
             f"👉 Пример: <code>казик 1000</code> · <code>слоты 5к</code> · <code>казик все</code>\n\n"
             f"💡 <i>Или откройте визуальный каталог игр в приложении:</i>",
-            reply_markup=_get_webapp_kb()
+            reply_markup=_get_webapp_kb(is_group=(message.chat.type != "private"))
         )
         return None
     if not bet or bet < MIN_BET:

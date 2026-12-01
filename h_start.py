@@ -382,7 +382,7 @@ async def cmd_start(message: Message, bot: Bot, **kw):
         user_url = f"https://gaskimka-oss.github.io/MOXXI/?user={safe_name}&balance={bal}&platform=telegram&uid={message.from_user.id}"
         kb_app = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📱 🎮 ЗАПУСТИТЬ КАТАЛОГ ИГР WEB APP", web_app=WebAppInfo(url=user_url))],
-            [InlineKeyboardButton(text="💎 Главное меню бота", callback_data="h:send:меню")]
+            [InlineKeyboardButton(text="💎 Главное меню бота", callback_data="mm:main")]
         ])
         return await message.answer(
             "📱 ✨ <b>ИНТЕРАКТИВНЫЙ TELEGRAM MINI APP</b> ✨ 📱\n"
