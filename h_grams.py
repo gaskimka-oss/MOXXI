@@ -120,11 +120,13 @@ async def _ensure_start(uid: int) -> None:
 
 
 async def get_gram_topic(chat_id: int) -> int:
-    v = await db.get_setting(chat_id, "gram_topic", "0")
+    from core_seed import MAIN_CHAT
+    default_val = "132681" if (chat_id == MAIN_CHAT or str(chat_id).endswith("3934033202")) else "0"
+    v = await db.get_setting(chat_id, "gram_topic", default_val)
     try:
         return int(v)
     except (ValueError, TypeError):
-        return 0
+        return int(default_val)
 
 
 def _tid(message: Message) -> int:
@@ -281,6 +283,8 @@ async def take_bet(message: Message, raw: str, **kw) -> int | None:
 @router.message(Cmd("б", "баланс", "монеты", "коины", "граммы", "деньги", "мои монеты", "баланс монет", "мои коины", "мои граммы", "б монет", "coins", "grams", section=S,
                     usage="б", desc="Финансовый профиль и баланс"))
 async def cmd_balance(message: Message, bot: Bot, args: str = "", **kw):
+    if not await topic_ok(message):
+        return
     try:
         uid, name, _ = await resolve_target(message, args, bot)
         if not uid:
@@ -817,7 +821,7 @@ def _render_biz_menu(
 
     main_biz = [(k, v) for k, v in BUSINESS_TYPES.items() if "id" in v]
     main_biz.sort(key=lambda x: x[1]["id"])
-    per_page = 10
+    per_page = 6
     total_pages = max(1, (len(main_biz) + per_page - 1) // per_page)
     page = max(1, min(total_pages, page))
 
@@ -838,22 +842,29 @@ def _render_biz_menu(
             f"   Доход: <code>+{info['income_per_hour']:,} 🪙/час</code> · Склад: <b>{info['capacity_limit']:,} 🪙</b>".replace(",", " ")
         )
 
-    owned_txt = "\n".join(owned_lines) if owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
-    market_txt = "\n\n".join(market_lines)
+    def _build_text(cur_owned_lines: list[str]) -> str:
+        owned_txt = "\n".join(cur_owned_lines) if cur_owned_lines else "<i>У вас пока нет купленных предприятий.</i>"
+        market_txt = "\n\n".join(market_lines)
+        user_disp = mention_id(uid, user_name) if user_name else f"<b>Игрок {uid}</b>"
+        return (
+            f"🏢 <b>РЫНОК БИЗНЕСОВ И ИМУЩЕСТВА</b> 📈\n\n"
+            f"👤 <b>Владелец меню:</b> {user_disp}\n"
+            f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
+            f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
+            f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} / {total_capacity:,} 🪙</b>\n\n"
+            f"📦 <b>Ваше имущество ({total_owned_count} шт.):</b>\n{owned_txt}\n\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"📊 <b>Каталог рынка (Страница {page}/{total_pages}):</b>\n\n"
+            f"{market_txt}\n\n"
+            f"💡 <i>Команды:</i> <code>бизнес [название]</code> · <code>купить [номер/название]</code> · <code>собрать</code>"
+        ).replace(",", " ")
 
-    user_disp = mention_id(uid, user_name) if user_name else f"<b>Игрок {uid}</b>"
-    text = (
-        f"🏢 <b>РЫНОК БИЗНЕСОВ И ИМУЩЕСТВА</b> 📈\n\n"
-        f"👤 <b>Владелец меню:</b> {user_disp}\n"
-        f"🎮 <b>Ваш игровой уровень:</b> <b>{lvl} LVL</b> ({prof['xp']}/{prof['next_xp']} XP)\n"
-        f"💵 <b>Суммарный доход:</b> <b>+{total_income_hour:,} 🪙/час</b>\n"
-        f"💰 <b>Накоплено к сбору:</b> <b>+{accumulated_profit:,} / {total_capacity:,} 🪙</b>\n\n"
-        f"📦 <b>Ваше имущество ({total_owned_count} шт.):</b>\n{owned_txt}\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"📊 <b>Каталог рынка (Страница {page}/{total_pages}):</b>\n\n"
-        f"{market_txt}\n\n"
-        f"💡 <i>Команды:</i> <code>бизнес [название]</code> · <code>купить [номер/название]</code> · <code>собрать</code>"
-    ).replace(",", " ")
+    import re as _re
+    text = _build_text(owned_lines)
+    # Защита от лимита Telegram в 4096 видимых символов (например при expanded=True)
+    while len(_re.sub(r"<[^>]+>", "", text)) > 3950 and len(owned_lines) > 1:
+        owned_lines = owned_lines[:-1]
+        text = _build_text(owned_lines + ["• 🔽 <i>... список свёрнут по лимиту длины сообщения</i>"])
 
     rows = [
         [InlineKeyboardButton(text=f"💰 Собрать прибыль (+{accumulated_profit:,} 🪙)".replace(",", " "), callback_data=f"biz:collect:{page}:{oid}")],
@@ -913,6 +924,8 @@ def _render_biz_menu(
 @router.message(Cmd("бизнесы", "бизнес", "биз", "предприятия", "имущество", "заводы", "фермы", "недвижимость", section=S,
                     usage="бизнесы [название]", desc="Рынок предприятий, карточка бизнеса и сбор прибыли"))
 async def cmd_businesses(message: Message, args: str = "", **kw):
+    if not await topic_ok(message):
+        return
     uid = message.from_user.id
     await _ensure_start(uid)
     user_biz = await db.get_user_businesses(uid)
@@ -1086,8 +1099,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid, expanded=expanded)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         if action == "expand":
             return await call.answer("🔽 Список предприятий развёрнут")
         elif action == "collapse":
@@ -1119,8 +1134,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         return await call.answer()
 
     if action == "col_one":
@@ -1156,8 +1173,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         return
 
     if action == "upg_one":
@@ -1192,8 +1211,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _format_single_biz_card(uid, uname, biz_key, user_biz[biz_key], biz_lvl + 1, buff_mult, page=page, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         return
 
     if action == "my":
@@ -1283,8 +1304,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         return
 
     if action == "buy":
@@ -1325,8 +1348,10 @@ async def cb_business(call: CallbackQuery):
         text, kb = _render_biz_menu(uid, user_biz, prof, page=page, user_biz_levels=user_levels, user_name=uname, owner_id=uid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
         return
 
     return await call.answer()
@@ -1840,8 +1865,10 @@ async def cb_auction_vote(call: CallbackQuery):
         text, kb = _render_auction_voting_view(cid)
         try:
             await call.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            pass
+        except Exception as e_edit:
+            if "message is not modified" not in str(e_edit).lower():
+                import logging
+                logging.getLogger("moxxibot").warning("cb_auction_vote edit_text err: %s", e_edit)
     else:
         vote_kb = _render_auction_vote_kb(cid)
         try:

@@ -21,7 +21,7 @@ SETTINGS: dict[int, dict[str, str]] = {
     MAIN_CHAT: {
         "form_topic": "148507",     # тема, где новички пишут описание
         "form_required": "1",       # описание обязательно
-        "gram_topic": "0",          # тема для граммов и игр (0 = везде, привязка через «тема казик»)
+        "gram_topic": "132681",     # тема для граммов и игр (казино)
         "sms_topic": "4",           # тема СМС и анонсов обновлений
     },
 }
@@ -227,15 +227,17 @@ async def apply() -> None:
     except Exception as e:
         log.warning("чистка дублей анкет: %s", e)
 
-    # Сброс устаревшей тестовой ветки казино 132681 -> 0 (игры везде)
+    # Восстанавливаем штатную тему казино 132681 для MAIN_CHAT после случайного сброса в 0
     try:
-        stale_reset_marker = "reset_stale_gram_132681_v2"
-        if await db.get_setting(0, stale_reset_marker, "") != "done":
-            await db.execute("UPDATE settings SET value='0' WHERE key='gram_topic' AND value='132681'")
-            await db.set_setting(0, stale_reset_marker, "done")
-            log.info("Сброшена устаревшая привязка gram_topic=132681 в 0 (игры разрешены везде)")
+        restore_marker = "restore_gram_topic_132681_v1"
+        if await db.get_setting(0, restore_marker, "") != "done":
+            cur_main = await db.get_setting(MAIN_CHAT, "gram_topic", "0")
+            if str(cur_main) in ("", "0"):
+                await db.set_setting(MAIN_CHAT, "gram_topic", "132681")
+            await db.set_setting(0, restore_marker, "done")
+            log.info("Восстановлена привязка gram_topic=132681 для MAIN_CHAT (%s)", MAIN_CHAT)
     except Exception as e:
-        log.warning("сброс gram_topic 132681: %s", e)
+        log.warning("restore gram_topic 132681: %s", e)
 
     # Очистка ошибочной темы ИИ штаба в СМС-топике (ID 4)
     try:
