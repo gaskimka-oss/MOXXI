@@ -348,6 +348,23 @@ async def cmd_start_lottery(message: Message, bot: Bot, args: str = "", **kw):
     await message.reply(text, reply_markup=kb)
 
 
+@router.callback_query(F.data.in_({"nav_games", "nav_crash", "nav_wheel", "nav_bp"}))
+async def cb_moxxi3_nav_shortcuts(call: CallbackQuery):
+    d = call.data
+    if d == "nav_games":
+        from h_grams import GAMES_TEXT
+        from h_webapp import _get_webapp_kb
+        is_grp = getattr(call.message.chat, "type", "") in {"group", "supergroup"}
+        await call.message.reply(GAMES_TEXT, reply_markup=_get_webapp_kb(is_group=is_grp))
+        return await call.answer()
+    hints = {
+        "nav_crash": "🚀 Чтобы запустить Краш-ракету, напишите: краш [ставка] (например: краш 1000)",
+        "nav_wheel": "🎡 Чтобы крутить Колесо Фортуны, напишите: колесо [ставка] (например: колесо 1000)",
+        "nav_bp": "🏆 Чтобы открыть Боевой Пропуск, напишите: бп (или боевой пропуск)",
+    }
+    await call.answer(hints.get(d, "Откройте раздел командой в чате"), show_alert=True)
+
+
 @router.callback_query(F.data == "lottery:buy_ticket")
 async def cb_buy_lottery_ticket(cq: CallbackQuery, bot: Bot):
     cid = cq.message.chat.id if cq.message else 0
@@ -2425,3 +2442,20 @@ async def cmd_global_update_3_0_manifest(message: Message, bot: Bot, args: str =
     )
 
     await message.reply(text, reply_markup=kb)
+
+
+@router.callback_query(F.data.in_({"nav_games", "nav_crash", "nav_wheel", "nav_bp"}))
+async def cb_moxxi3_nav_shortcuts(call: CallbackQuery):
+    d = call.data
+    if d == "nav_games":
+        from h_grams import GAMES_TEXT
+        from h_webapp import _get_webapp_kb
+        is_grp = getattr(call.message.chat, "type", "") in {"group", "supergroup"}
+        await call.message.reply(GAMES_TEXT, reply_markup=_get_webapp_kb(is_group=is_grp))
+        return await call.answer()
+    hints = {
+        "nav_crash": "🚀 Чтобы запустить Краш-ракету, напишите: краш [ставка] (например: краш 1000)",
+        "nav_wheel": "🎡 Чтобы крутить Колесо Фортуны, напишите: колесо [ставка] (например: колесо 1000)",
+        "nav_bp": "🏆 Чтобы открыть Боевой Пропуск, напишите: бп (или боевой пропуск)",
+    }
+    await call.answer(hints.get(d, "Откройте раздел командой в чате"), show_alert=True)

@@ -341,6 +341,16 @@ async def cmd_snowflake_top(message: Message, **kw):
     await message.reply("❄️ <b>ТОП ИГРОКОВ ПО СНЕЖИНКАМ</b> ❄️\n\n" + "\n".join(lines))
 
 
+@router.callback_query(F.data.in_({"adv:open", "santa:info", "tree_info"}))
+async def cb_winter_shortcuts(call: CallbackQuery):
+    hints = {
+        "adv:open": "🎁 Напишите в чат команду: адвент — чтобы открыть сегодняшний подарок!",
+        "santa:info": "🎅 Напишите: санта @юзер [сумма] — чтобы отправить тайный подарок!",
+        "tree_info": "🎄 Напишите: елка — чтобы посмотреть уровень ёлки и нарядить её!",
+    }
+    await call.answer(hints.get(call.data, "Используйте новогодние команды в чате!"), show_alert=True)
+
+
 async def _snowball_target(message: Message, bot: Bot, args: str) -> tuple[int, str] | None:
     if not args:
         reply = real_reply(message)
