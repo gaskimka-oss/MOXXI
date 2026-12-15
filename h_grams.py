@@ -32,7 +32,7 @@ COINS = COIN
 COMET = COIN
 GRAM = COIN  # алиас для совместимости
 MIN_BET = 100
-MAX_BET = 10**300  # Фактически бесконечный лимит ставок
+MAX_BET = 500_000_000  # Лимит ставки 500 млн (500кк)
 DAILY_COINS = 2_500
 DAILY_COMETS = DAILY_COINS
 DAILY_GRAMS = DAILY_COINS
@@ -560,6 +560,45 @@ async def cb_games_menu(call: CallbackQuery):
         await call.answer("Откройте список игр командой: игры", show_alert=True)
 
 
+def _fmt_letters(n: int) -> str:
+    n = int(n or 0)
+    sign = "-" if n < 0 else ""
+    v = abs(n)
+    units = (
+        (10**18, "квинт"),
+        (10**15, "квадр"),
+        (10**12, "трлн"),
+        (10**9, "млрд"),
+        (10**6, "млн"),
+        (10**3, "тыс"),
+    )
+    for div, label in units:
+        if v >= div:
+            return f"{sign}{v // div} {label} {COIN}"
+    return f"{sign}{v} {COIN}"
+
+
+def _render_top_view(rows: list, mode: str = "digits") -> tuple[str, InlineKeyboardMarkup]:
+    medals = ["👑🥇", "🥈", "🥉"] + ["❄️"] * 7
+    lines = []
+    for i, r in enumerate(rows):
+        uname = r["first_name"] or r["username"] or f"Игрок {r['user_id']}"
+        bal_str = _fmt_letters(r["balance"]) if mode == "letters" else c(r["balance"])
+        lines.append(f"{medals[i]} {mention_id(r['user_id'], uname)} — <b>{bal_str}</b>")
+    txt = (
+        "❄️ ══ 🎄 ══ 🎁 <b>ЗИМНИЙ ТОП БОГАЧЕЙ 2026-2027</b> 🎁 ══ 🎄 ══ ❄️\n"
+        "🏆 <i>Самые успешные магнаты вселенной MOXXI:</i>\n\n"
+        + "\n".join(lines) + "\n\n"
+        "✨ <i>Фармите граммы и врывайтесь на праздничный пьедестал!</i>"
+    )
+    btn = (
+        InlineKeyboardButton(text="🔢 Показать цифрами", callback_data="top:mode:digits")
+        if mode == "letters"
+        else InlineKeyboardButton(text="🔤 Показать буквами", callback_data="top:mode:letters")
+    )
+    return txt, InlineKeyboardMarkup(inline_keyboard=[[btn]])
+
+
 @router.message(Cmd("топ", "топ монет", "топ игроков", "топ коинов", "топ грамм", "топ граммов", "топ грами", "топ богатых", "топ баланс", section=S,
                     usage="топ", desc="Богатейшие игроки"))
 async def cmd_top(message: Message, **kw):
@@ -570,17 +609,26 @@ async def cmd_top(message: Message, **kw):
         "ORDER BY balance DESC LIMIT 10")
     if not rows:
         return await message.reply("Пока никто не играл.")
-    medals = ["👑🥇", "🥈", "🥉"] + ["❄️"] * 7
-    lines = []
-    for i, r in enumerate(rows):
-        uname = r["first_name"] or r["username"] or f"Игрок {r['user_id']}"
-        lines.append(f"{medals[i]} {mention_id(r['user_id'], uname)} — <b>{c(r['balance'])}</b>")
-    await message.reply(
-        "❄️ ══ 🎄 ══ 🎁 <b>ЗИМНИЙ ТОП БОГАЧЕЙ 2026-2027</b> 🎁 ══ 🎄 ══ ❄️\n"
-        "🏆 <i>Самые успешные магнаты вселенной MOXXI:</i>\n\n"
-        + "\n".join(lines) + "\n\n"
-        "✨ <i>Фармите граммы и врывайтесь на праздничный пьедестал!</i>"
-    )
+    txt, kb = _render_top_view(rows, mode="digits")
+    await message.reply(txt, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("top:mode:"))
+async def cb_top_mode(call: CallbackQuery):
+    mode = call.data.split(":")[-1]
+    if mode not in ("digits", "letters"):
+        mode = "digits"
+    rows = await db.fetchall(
+        "SELECT user_id, first_name, username, balance FROM users WHERE balance > 0 AND user_id != 8545937596 AND (username IS NULL OR lower(username) != 'moxxichat_bot') "
+        "ORDER BY balance DESC LIMIT 10")
+    if not rows:
+        return await call.answer("Список пуст", show_alert=True)
+    txt, kb = _render_top_view(rows, mode=mode)
+    try:
+        await call.message.edit_text(txt, reply_markup=kb)
+    except Exception:
+        pass
+    await call.answer("🔤 Буквами" if mode == "letters" else "🔢 Цифрами")
 
 
 @router.message(Cmd("восстановить топ", "сброс топа", "сбросить топ", "вернуть топ", "фикс топа", "исправить топ",
