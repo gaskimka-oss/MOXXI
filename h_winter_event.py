@@ -4,16 +4,21 @@ from __future__ import annotations
 import asyncio
 import html
 import random
+import re
 import time
+from dataclasses import dataclass, replace
+from secrets import token_urlsafe
 from typing import Optional
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import (CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, LabeledPrice, Message)
 
 import config
 import db
 from core_registry import Cmd
+from core_resolve import real_reply
 from utils import mention, mention_id
 from h_buff_market import get_user_buff_multiplier
 from h_grams import topic_ok
@@ -316,9 +321,252 @@ async def cb_winter_top(call: CallbackQuery):
 # ЗИМНЯЯ ИГРА: БРОСОК СНЕЖКОМ В ЧАТЕ
 # ═══════════════════════════════════════════════════════════════════════════
 
+@router.message(Cmd("топ снежков", "топ снежинок", "топ снежок", section=32,
+                    usage="топ снежков", desc="Рейтинг игроков по личным снежинкам"))
+async def cmd_snowflake_top(message: Message, **kw):
+    if not await topic_ok(message):
+        return
+    rows = await db.fetchall(
+        "SELECT user_id, first_name, username, snowflakes FROM users "
+        "WHERE snowflakes > 0 AND user_id != 8545937596 "
+        "AND (username IS NULL OR lower(username) != 'moxxichat_bot') "
+        "ORDER BY snowflakes DESC, user_id ASC LIMIT 10"
+    )
+    if not rows:
+        return await message.reply("❄️ Пока никто не набрал снежинок.")
+    lines = []
+    for place, row in enumerate(rows, 1):
+        name = row["first_name"] or row["username"] or f"Игрок {row['user_id']}"
+        lines.append(f"{place}. {mention_id(row['user_id'], name)} — <b>{row['snowflakes']:,} ❄️</b>")
+    await message.reply("❄️ <b>ТОП ИГРОКОВ ПО СНЕЖИНКАМ</b> ❄️\n\n" + "\n".join(lines))
+
+
+async def _snowball_target(message: Message, bot: Bot, args: str) -> tuple[int, str] | None:
+    if not args:
+        reply = real_reply(message)
+        user = reply.from_user if reply else None
+        return (user.id, user.first_name or "участник") if user else None
+
+    text = (message.text or message.caption or "").rstrip()
+    if text.endswith(args):
+        arg_offset = len(text[:-len(args)].encode("utf-16-le")) // 2
+        for entity in message.entities or message.caption_entities or []:
+            if entity.type == "text_mention" and entity.user and entity.offset == arg_offset:
+                if entity.extract_from(text) == args:
+                    return entity.user.id, entity.user.first_name or "участник"
+
+    # Для @юзернейма нельзя подставлять совпадение по имени или префиксу.
+    if args.startswith("@") and not re.fullmatch(r"@[A-Za-z0-9_]+", args):
+        return None
+    if re.fullmatch(r"@?[A-Za-z0-9_]+", args):
+        username = args.lstrip("@")
+        rows = await db.fetchall(
+            "SELECT user_id, first_name FROM users WHERE lower(username) = lower(?) LIMIT 2",
+            (username,),
+        )
+        if len(rows) == 1:
+            return rows[0]["user_id"], rows[0]["first_name"] or username
+        try:
+            for member in await bot.get_chat_administrators(message.chat.id):
+                user = member.user
+                if (user.username or "").lower() == username.lower():
+                    return user.id, user.first_name or username
+        except TelegramAPIError:
+            pass
+        if args.startswith("@"):
+            return None
+
+    # Обычный ник или имя ищем среди известных боту участников этой беседы.
+    rows = await db.fetchall(
+        "SELECT u.user_id, u.first_name, u.nick, n.nick AS chat_nick FROM users u "
+        "JOIN (SELECT user_id FROM chat_members WHERE chat_id=? AND is_member=1 "
+        "UNION SELECT user_id FROM chat_stats WHERE chat_id=? "
+        "UNION SELECT user_id FROM chat_nicks WHERE chat_id=?) m ON m.user_id=u.user_id "
+        "LEFT JOIN chat_nicks n ON n.chat_id=? AND n.user_id=u.user_id",
+        (message.chat.id,) * 4,
+    )
+    name = args.casefold()
+    matches = [
+        row for row in rows
+        if any((row[field] or "").strip().casefold() == name
+               for field in ("chat_nick", "nick", "first_name"))
+    ]
+    if len(matches) == 1:
+        row = matches[0]
+        return row["user_id"], row["chat_nick"] or row["first_name"] or row["nick"] or args
+    return None
+
+
+# Снежная дуэль: независимая от обычного PvP и не меняет балансы.
+@dataclass
+class _SnowDuel:
+    token: str
+    chat_id: int
+    players: tuple[int, int]
+    names: tuple[str, str]
+    deadline: float
+    message_id: int | None = None
+    results: tuple[bool, ...] | None = None
+    busy: bool = False
+
+
+_snow_duels: dict[str, _SnowDuel] = {}
+_SNOW_DUEL_INVITE_SECONDS = 90
+_SNOW_DUEL_TURN_SECONDS = 60
+
+
+def _snow_duel_card(duel: _SnowDuel) -> tuple[str, InlineKeyboardMarkup | None]:
+    players = tuple(mention_id(uid, name) for uid, name in zip(duel.players, duel.names))
+    header = "❄️ <b>Снежная дуэль</b> ❄️"
+    if duel.results is None:
+        return (
+            f"{header}\n\n{players[0]} вызывает {players[1]}!\n"
+            f"По 3 снежка каждому. Без ставок.\n"
+            f"Принять вызов можно за {_SNOW_DUEL_INVITE_SECONDS} сек.",
+            InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="✅ Принять", callback_data=f"winter_duel:{duel.token}:accept"),
+                InlineKeyboardButton(text="❌ Отклонить", callback_data=f"winter_duel:{duel.token}:decline"),
+            ]]),
+        )
+
+    shots = len(duel.results)
+    def marks(index: int) -> str:
+        performed = duel.results[index::2]
+        return " ".join(["🎯" if result else "💨" for result in performed] + ["⚪"] * (3 - len(performed)))
+
+    score = (sum(duel.results[::2]), sum(duel.results[1::2]))
+    card = "\n".join((
+        header, "", f"{players[0]}: {marks(0)}", f"{players[1]}: {marks(1)}",
+        f"Счёт: <b>{score[0]}:{score[1]}</b>",
+    ))
+    if shots == 6:
+        if score[0] == score[1]:
+            return f"{card}\n\n🤝 <b>Ничья!</b>", None
+        winner = players[0 if score[0] > score[1] else 1]
+        return f"{card}\n\n🏆 Победитель: {winner}!", None
+    turn = players[shots % 2]
+    return (
+        f"{card}\n\nСейчас бросает {turn}. На ход {_SNOW_DUEL_TURN_SECONDS} сек.",
+        InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="☃️ Бросить снежок", callback_data=f"winter_duel:{duel.token}:shot{shots}")
+        ]]),
+    )
+
+
+@router.message(Cmd("снежная дуэль", section=32, usage="снежная дуэль @юзер",
+                    desc="Дружеская дуэль в беседе: три снежка каждому, без ставок"))
+async def cmd_snow_duel(message: Message, bot: Bot, args: str = "", **kw):
+    if message.chat.type not in {"group", "supergroup"}:
+        return await message.reply("❄️ Снежные дуэли доступны только в беседах.")
+    if not message.from_user or message.from_user.is_bot:
+        return
+    if not await topic_ok(message):
+        return
+    if not is_winter_active():
+        return await message.reply("❄️ Снежные дуэли доступны во время зимнего сезона.")
+
+    target = await _snowball_target(message, bot, args.strip())
+    if not target or target[0] <= 0:
+        return await message.reply(
+            "❄️ Напиши <code>снежная дуэль @юзер</code>, укажи ник или ответь на сообщение игрока."
+        )
+    target_id, _ = target
+    actor = message.from_user
+    if target_id == actor.id:
+        return await message.reply("❄️ Вызвать на дуэль самого себя нельзя.")
+    try:
+        member = await bot.get_chat_member(message.chat.id, target_id)
+    except TelegramAPIError:
+        return await message.reply("❄️ Не удалось подтвердить, что игрок состоит в этой беседе.")
+    if member.user.is_bot or member.status in {"left", "kicked"} or not getattr(member, "is_member", True):
+        return await message.reply("❄️ Вызвать на дуэль можно только игрока из этой беседы.")
+
+    now = time.monotonic()
+    for key, running in list(_snow_duels.items()):
+        if running.deadline <= now and not running.busy:
+            _snow_duels.pop(key, None)
+    if any(d.chat_id == message.chat.id and (actor.id in d.players or target_id in d.players)
+           for d in _snow_duels.values()):
+        return await message.reply("❄️ У одного из игроков уже есть снежная дуэль или вызов.")
+
+    token = token_urlsafe(9)
+    duel = _SnowDuel(token, message.chat.id, (actor.id, target_id),
+                     (actor.full_name, member.user.full_name), now + _SNOW_DUEL_INVITE_SECONDS, busy=True)
+    _snow_duels[token] = duel
+    try:
+        text, keyboard = _snow_duel_card(duel)
+        sent = await message.reply(text, reply_markup=keyboard)
+        duel.message_id = sent.message_id
+        duel.deadline = time.monotonic() + _SNOW_DUEL_INVITE_SECONDS
+    finally:
+        if duel.message_id is None:
+            _snow_duels.pop(token, None)
+        duel.busy = False
+
+
+@router.callback_query(F.data.startswith("winter_duel:"))
+async def cb_snow_duel(call: CallbackQuery):
+    data = (call.data or "").split(":")
+    if len(data) != 3:
+        return await call.answer()
+    _, token, action = data
+    duel = _snow_duels.get(token)
+    message = call.message
+    if (not duel or not isinstance(message, Message)
+            or message.chat.id != duel.chat_id or message.message_id != duel.message_id):
+        return await call.answer("Эта дуэль больше не активна.", show_alert=True)
+    if call.from_user.id not in duel.players:
+        return await call.answer("Эта дуэль не для тебя.", show_alert=True)
+    if duel.busy:
+        return await call.answer("Ход уже обрабатывается.")
+    now = time.monotonic()
+    if now >= duel.deadline or not is_winter_active():
+        _snow_duels.pop(token, None)
+        try:
+            await message.edit_text("⌛ <b>Снежная дуэль отменена.</b> Время вышло.")
+        except TelegramAPIError:
+            pass
+        return await call.answer("Время дуэли вышло.", show_alert=True)
+
+    if duel.results is None:
+        if call.from_user.id != duel.players[1] or action not in {"accept", "decline"}:
+            return await call.answer("На приглашение отвечает только вызванный игрок.", show_alert=True)
+        if action == "decline":
+            new_results = None
+            finished = True
+            text, keyboard = "❄️ Вызов на снежную дуэль отклонён.", None
+        else:
+            new_results = ()
+            finished = False
+            text, keyboard = _snow_duel_card(replace(duel, results=new_results))
+    else:
+        step = len(duel.results)
+        if action != f"shot{step}":
+            return await call.answer("Этот ход уже завершён.")
+        if call.from_user.id != duel.players[step % 2]:
+            return await call.answer("Сейчас ход другого игрока.", show_alert=True)
+        new_results = (*duel.results, random.random() < 0.75)
+        finished = len(new_results) == 6
+        text, keyboard = _snow_duel_card(replace(duel, results=new_results))
+
+    duel.busy = True
+    try:
+        await message.edit_text(text, reply_markup=keyboard)
+        if finished:
+            _snow_duels.pop(token, None)
+        else:
+            duel.results = new_results
+            duel.deadline = time.monotonic() + _SNOW_DUEL_TURN_SECONDS
+    except TelegramAPIError:
+        return await call.answer("Не удалось обновить дуэль. Нажми ещё раз.", show_alert=True)
+    finally:
+        duel.busy = False
+    await call.answer()
+
+
 @router.message(Cmd("снежок", "кинуть снежок", "снежки", section=32,
                     usage="снежок @юзер", desc="Бросить снежок в участника беседы"))
-async def cmd_snowball(message: Message, bot: Bot, **kw):
+async def cmd_snowball(message: Message, bot: Bot, args: str = "", **kw):
     if message.chat.type == "private":
         return await message.reply("❄️ Кидаться снежками можно только в беседах!")
 
@@ -334,23 +582,13 @@ async def cmd_snowball(message: Message, bot: Bot, **kw):
     if now - last < 45:
         left = int(45 - (now - last))
         return await message.reply(f"⏳ Руки замёрзли! Ты сможешь слепить следующий снежок через <b>{left} сек.</b> 🧤")
-
-    # Ищем цель (ответ на сообщение или упоминание)
-    target_id: Optional[int] = None
-    target_name: str = ""
-
-    if message.reply_to_message and message.reply_to_message.from_user:
-        target_id = message.reply_to_message.from_user.id
-        target_name = message.reply_to_message.from_user.first_name or "участника"
-    elif message.entities:
-        for ent in message.entities:
-            if ent.type == "text_mention" and ent.user:
-                target_id = ent.user.id
-                target_name = ent.user.first_name
-                break
-
-    if not target_id:
-        return await message.reply("❄️ Чтобы бросить снежок, ответь на сообщение жертвы командой <code>снежок</code>!")
+    target = await _snowball_target(message, bot, args.strip())
+    if not target or target[0] <= 0:
+        return await message.reply(
+            "❄️ Не нашёл цель. Напиши <code>снежок @юзернейм</code>, "
+            "<code>снежок ник</code> или ответь на сообщение игрока командой <code>снежок</code>."
+        )
+    target_id, target_name = target
 
     if target_id == uid:
         return await message.reply("😅 Ты попытался кинуть снежок в самого себя, но он просто развалился у тебя в руках!")
@@ -408,7 +646,7 @@ CHANGELOG_TEXT = (
     "├ Личная реф-ссылка для каждого игрока\n"
     "├ +10 ❄️ Снежинок за каждого нового друга\n"
     "└ <b>+50,000 ГРАММ НА БАЛАНС за каждые 20 приглашенных друзей!</b>\n\n"
-    "5️⃣ <b>Снежные дуэли (<code>снежок @юзер</code>):</b>\n"
+    "5️⃣ <b>Бросок снежком (<code>снежок @юзер</code>):</b>\n"
     "├ Бросайтесь снежками в беседе с шансом заморозить соперника\n"
     "└ Зарабатывайте дополнительные снежинки за меткие попадания!\n\n"
     "6️⃣ <b>Защита экономики и ребаланс:</b>\n"
@@ -513,6 +751,7 @@ async def cmd_winter_hub(message: Message, bot: Bot, **kw):
         "• <code>адвент</code> — ежедневный сундучок с подарком\n"
         "• <code>санта</code> — рейд на Ледяного Санту\n"
         "• <code>снежок @юзер</code> — метнуть снежок в друга\n"
+        "• <code>снежная дуэль @юзер</code> — три броска каждому, без ставок\n"
         "• <code>письмо санте [желание]</code> — отправить сокровенное желание\n"
         "• <code>купить снежинки</code> — магазин зимней валюты\n"
         "• <code>дизайн</code> — включить новогоднюю тему оформления"

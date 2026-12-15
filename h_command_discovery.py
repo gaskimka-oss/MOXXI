@@ -182,7 +182,13 @@ async def record_command_use(user_id: int, cmd_key: str, chat_id: int, bot: Bot 
                             f"🎁 Награда: <b>+{rew_c:,} 🌑 Грамм</b> и <b>+{rew_f:,} ❄️ Снежинок</b>!"
                         )
                         try:
-                            await bot.send_message(chat_id, reward_msg)
+                            send_kw = {}
+                            if chat_id < 0:
+                                from h_grams import get_gram_topic
+                                gram_tid = await get_gram_topic(chat_id)
+                                if gram_tid > 0:
+                                    send_kw["message_thread_id"] = gram_tid
+                            await bot.send_message(chat_id, reward_msg, **send_kw)
                         except Exception:
                             pass
     except Exception:

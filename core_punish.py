@@ -196,18 +196,28 @@ async def guard_target(message: Message, bot: Bot, uid: int,
 
 
 async def log_punish(chat_id: int, uid: int, kind: str, reason: str,
-                     seconds: int, by_id: int) -> int:
-    await db.execute(
-        "INSERT INTO punishments (chat_id,user_id,kind,reason,seconds,by_id,ts,active) "
-        "VALUES (?,?,?,?,?,?,?,1)",
-        (chat_id, uid, kind, reason or "", seconds, by_id, int(time.time())))
+                     seconds: int, by_id: int, *, evidence_message: Message | None = None) -> int:
+    evidence_id, quote = None, None
+    if (evidence_message and evidence_message.chat.id == chat_id
+            and evidence_message.from_user and evidence_message.from_user.id == uid
+            and not evidence_message.sender_chat):
+        evidence_id = evidence_message.message_id
+        body = " ".join((evidence_message.text or evidence_message.caption or "").split())
+        if body:
+            quote = body[:260] + ("…" if len(body) > 260 else "")
+        else:
+            quote = "[Сообщение без текста; см. оригинал]"
+    cursor = await db.execute(
+        "INSERT INTO punishments (chat_id,user_id,kind,reason,seconds,by_id,ts,active,evidence_msg_id,evidence_text) "
+        "VALUES (?,?,?,?,?,?,?,1,?,?)",
+        (chat_id, uid, kind, reason or "", seconds, by_id, int(time.time()), evidence_id, quote))
+    punish_id = int(cursor.lastrowid or 0)
     try:
         from h_staff_plus import record_rank_action
         await record_rank_action(chat_id, by_id, kind)
     except Exception:
         pass
-    row = await db.fetchone("SELECT last_insert_rowid() id")
-    return row["id"] if row else 0
+    return punish_id
 
 
 async def lift_punish(chat_id: int, uid: int, kind: str, by_id: int) -> None:

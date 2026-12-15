@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import (ChatPermissions, CallbackQuery,
                            InlineKeyboardButton, InlineKeyboardMarkup, Message)
 
@@ -24,7 +25,7 @@ from core_punish import (KIND_NAMES, KIND_EMOJI, check_reason, explain_error, gu
                          strip_forever, usage_hint)
 from core_ranks import effective_rank, get_rank, rank_label, rank_name, require, set_rank
 from core_registry import Cmd
-from core_resolve import human_period, parse_period, resolve_target
+from core_resolve import human_period, parse_period, real_reply, resolve_target
 from utils import mention_id
 
 router = Router(name="mod_bans")
@@ -237,7 +238,8 @@ async def cmd_mute(message: Message, bot: Bot, args: str = "", **kw):
     except Exception as e:
         return await message.reply(explain_error(e, "замутить"))
     pid = await log_punish(message.chat.id, uid, "mute", reason, secs,
-                           message.from_user.id if message.from_user else 0)
+                           message.from_user.id if message.from_user else 0,
+                           evidence_message=real_reply(message))
     await db.execute(
         "INSERT INTO mutes (chat_id,user_id,reason,by_id,until,ts) VALUES (?,?,?,?,?,?) "
         "ON CONFLICT(chat_id,user_id) DO UPDATE SET reason=excluded.reason, until=excluded.until",
@@ -351,7 +353,8 @@ async def cmd_ban(message: Message, bot: Bot, args: str = "", **kw):
     await members.clean_user_from_chat(message.chat.id, uid, username=name)
 
     pid = await log_punish(message.chat.id, uid, "ban", reason, 0,
-                           message.from_user.id if message.from_user else 0)
+                           message.from_user.id if message.from_user else 0,
+                           evidence_message=real_reply(message))
     await db.execute(
         "INSERT INTO bans (chat_id,user_id,reason,by_id,until,ts) VALUES (?,?,?,?,?,?) "
         "ON CONFLICT(chat_id,user_id) DO UPDATE SET reason=excluded.reason, until=excluded.until",
@@ -523,7 +526,8 @@ async def cmd_kick(message: Message, bot: Bot, args: str = "", **kw):
     except Exception as e:
         return await message.reply(explain_error(e, "кикнуть"))
     await members.remember_member(message.chat.id, uid, "left", False)
-    pid = await log_punish(message.chat.id, uid, "kick", reason, 0, message.from_user.id)
+    pid = await log_punish(message.chat.id, uid, "kick", reason, 0, message.from_user.id,
+                           evidence_message=real_reply(message))
     ctx = await modlog.build_context(message.chat.id, uid)
     await modlog.write(message.chat.id, pid, uid, name,
                        message.from_user.id, message.from_user.first_name,
@@ -589,7 +593,8 @@ async def cmd_warn(message: Message, bot: Bot, args: str = "", **kw):
 
     await db.execute("INSERT INTO warns (chat_id,user_id,admin_id,reason,ts) VALUES (?,?,?,?,?)",
                      (message.chat.id, uid, message.from_user.id, reason, int(time.time())))
-    pid = await log_punish(message.chat.id, uid, "warn", reason, 0, message.from_user.id)
+    pid = await log_punish(message.chat.id, uid, "warn", reason, 0, message.from_user.id,
+                           evidence_message=real_reply(message))
     row = await db.fetchone("SELECT COUNT(*) c FROM warns WHERE chat_id=? AND user_id=?",
                             (message.chat.id, uid))
 
@@ -612,7 +617,8 @@ async def cmd_warn(message: Message, bot: Bot, args: str = "", **kw):
         try:
             await bot.restrict_chat_member(message.chat.id, uid, MUTE_OFF, until_date=until)
             await log_punish(message.chat.id, uid, "mute",
-                             f"автомут: {limit} предупреждений", WARN_MUTE_HOURS * 3600, 0)
+                             f"автомут: {limit} предупреждений", WARN_MUTE_HOURS * 3600, 0,
+                             evidence_message=real_reply(message))
             text += f"\n\n🔇 <b>Лимит предупреждений ({limit}/{limit}) достигнут!</b> Автомут на {WARN_MUTE_HOURS} ч."
         except Exception as e:
             if "administrator" in str(e).lower():
@@ -826,6 +832,144 @@ async def cmd_history(message: Message, bot: Bot, args: str = "", **kw):
 
 
 # ---------------- ДОСЬЕ / ЧЕК УЧАСТНИКА (МОДЕРАЦИЯ) ----------------
+async def _dossier_moderation(cid: int, uid: int) -> tuple[int, str]:
+    warn_row = await db.fetchone(
+        "SELECT COUNT(*) AS count FROM warns WHERE chat_id=? AND user_id=?", (cid, uid)
+    )
+    mute = await db.fetchone(
+        "SELECT until FROM mutes WHERE chat_id=? AND user_id=?", (cid, uid)
+    )
+    until = int(mute["until"] or 0) if mute else 0
+    if mute is None or (until > 0 and until <= int(time.time())):
+        mute_text = "Не активен"
+    elif until == 0:
+        mute_text = "Бессрочно"
+    else:
+        mute_text = f"До {time.strftime('%d.%m.%Y %H:%M', time.gmtime(until))} UTC"
+    return int(warn_row["count"]) if warn_row else 0, mute_text
+
+
+async def _render_moderation_review(cid: int, title: str, uid: int, name: str) -> str:
+    warn_count, mute_text = await _dossier_moderation(cid, uid)
+    rows = await db.fetchall(
+        "SELECT p.id, p.kind, p.reason, p.seconds, p.ts, p.by_id, "
+        "p.evidence_msg_id, p.evidence_text, m.context AS logged_context, "
+        "m.by_name AS logged_mod, u.first_name AS mod_name, u.username AS mod_username "
+        "FROM punishments p LEFT JOIN users u ON u.user_id=p.by_id "
+        "LEFT JOIN mod_log m ON m.id=(SELECT l.id FROM mod_log l "
+        "WHERE l.chat_id=p.chat_id AND l.target_id=p.user_id AND l.punish_id=p.id "
+        "AND l.kind=p.kind ORDER BY l.id DESC LIMIT 1) "
+        "WHERE p.chat_id=? AND p.user_id=? ORDER BY p.id DESC LIMIT 5",
+        (cid, uid),
+    )
+    lines = [
+        f"🛡 <b>Разбор участника: {mention_id(uid, name[:96])}</b>",
+        f"Чат: {html.escape(title[:96])}",
+        "",
+        f"⚠️ Активные варны: <b>{warn_count}</b>",
+        f"🔇 Мут: <b>{mute_text}</b>",
+        "",
+        "📋 <b>Последние наказания</b>",
+    ]
+    if not rows:
+        lines.append("История в этом чате пуста.")
+    for row in rows:
+        kind = html.escape(KIND_NAMES.get(row["kind"], str(row["kind"])[:24]).capitalize())
+        reason = " ".join((row["reason"] or "не указана").split()) or "не указана"
+        reason = html.escape(reason[:180] + ("…" if len(reason) > 180 else ""))
+        date = time.strftime("%d.%m.%Y %H:%M", time.gmtime(row["ts"])) if row["ts"] else "дата неизвестна"
+        mod_id = int(row["by_id"] or 0)
+        mod_name = row["logged_mod"] or row["mod_name"] or (f"@{row['mod_username']}" if row["mod_username"] else None)
+        moderator = mention_id(mod_id, (mod_name or f"ID {mod_id}")[:96]) if mod_id > 0 else "Автомодерация"
+        lines.extend(("", f"<b>#{row['id']} · {kind}</b> · {date} UTC", f"<b>Причина:</b> {reason}"))
+        if row["seconds"]:
+            lines.append(f"<b>Срок:</b> {human_period(row['seconds'])}")
+        lines.append(f"<b>Модератор:</b> {moderator}")
+        quote = (row["evidence_text"] or "").strip()
+        if quote:
+            lines.append(f"<b>Сообщение игрока:</b> «{html.escape(quote)}»")
+        elif row["logged_context"]:
+            # Не выводим окружающую переписку: она не привязана к нарушению.
+            for line in row["logged_context"].splitlines():
+                if line.startswith("👉 [нарушение] "):
+                    fragment = line.removeprefix("👉 [нарушение] ").strip()
+                    if fragment:
+                        lines.append(f"<b>Фрагмент из модлога:</b> «{html.escape(fragment[:260])}»")
+                        break
+            else:
+                lines.append("<b>Доказательство:</b> не сохранено.")
+        else:
+            lines.append("<b>Доказательство:</b> не сохранено.")
+        msg_id = int(row["evidence_msg_id"] or 0)
+        if msg_id > 0 and str(cid).startswith("-100") and str(cid)[4:].isdigit():
+            lines.append(f'<a href="https://t.me/c/{str(cid)[4:]}/{msg_id}">Открыть исходное сообщение</a>')
+    return "\n".join(lines)
+
+
+async def _send_moderation_review(message: Message, bot: Bot, args: str) -> None:
+    if message.chat.type not in {"group", "supergroup"}:
+        await message.reply("🛡 Вызовите <code>разбор @ник</code> в нужной беседе.")
+        return
+    actor = message.from_user
+    if message.sender_chat or not actor or actor.is_bot:
+        await message.reply("🔒 Разбор доступен только с личного аккаунта модератора.")
+        return
+
+    cid = message.chat.id
+    try:
+        membership = await bot.get_chat_member(cid, actor.id)
+    except TelegramAPIError:
+        await message.reply("🔒 Не удалось проверить права модератора.")
+        return
+    admin = membership.status in {"creator", "administrator"}
+    member = admin or membership.status == "member" or (
+        membership.status == "restricted" and membership.is_member
+    )
+    if not member:
+        await message.reply("🔒 Разбор доступен только модераторам этой беседы (ранг 2+).")
+        return
+    if not admin:
+        rank = await db.fetchone(
+            "SELECT MAX(rank) AS rank FROM (SELECT rank FROM ranks WHERE chat_id=? AND user_id=? "
+            "UNION ALL SELECT rank FROM staff WHERE chat_id=? AND user_id=? AND left_chat=0)",
+            (cid, actor.id, cid, actor.id),
+        )
+        if not rank or int(rank["rank"] or 0) < 2:
+            await message.reply("🔒 Разбор доступен только модераторам этой беседы (ранг 2+).")
+            return
+
+    target = args.strip()
+    if target:
+        if not re.fullmatch(r"@[A-Za-z0-9_]{1,32}", target):
+            await message.reply("🛡 Напишите <code>разбор @ник</code> или вызовите <code>разбор</code> ответом на сообщение.")
+            return
+        matches = await db.fetchall(
+            "SELECT user_id, first_name FROM users WHERE lower(username)=lower(?) AND user_id>0 LIMIT 2",
+            (target[1:],),
+        )
+        if len(matches) != 1:
+            await message.reply("Не удалось однозначно определить участника. Попробуйте команду ответом на его сообщение.")
+            return
+        uid, name = matches[0]["user_id"], matches[0]["first_name"] or target
+    else:
+        original = real_reply(message)
+        if not original or not original.from_user:
+            await message.reply("🛡 Напишите <code>разбор @ник</code> или вызовите <code>разбор</code> ответом на сообщение.")
+            return
+        uid = original.from_user.id
+        name = original.from_user.first_name or str(uid)
+
+    card = await _render_moderation_review(cid, message.chat.title or str(cid), uid, name)
+    try:
+        await bot.send_message(
+            actor.id, card, parse_mode="HTML", protect_content=True, disable_web_page_preview=True
+        )
+    except (TelegramForbiddenError, TelegramBadRequest):
+        await message.reply("📩 Откройте личку с ботом, нажмите /start и повторите команду в этой беседе.")
+        return
+    await message.reply("📩 Разбор отправлен вам в личку.")
+
+
 async def _render_user_dossier(cid: int, uid: int, bot: Bot) -> tuple[str, InlineKeyboardMarkup]:
     u = await db.get_user(uid)
     p = await db.fetchone("SELECT * FROM profiles WHERE user_id=?", (uid,)) or {}
@@ -845,13 +989,8 @@ async def _render_user_dossier(cid: int, uid: int, bot: Bot) -> tuple[str, Inlin
     except Exception:
         in_chat = "Не в чате / Недоступен"
 
-    m_row = await db.fetchone("SELECT * FROM mutes WHERE chat_id=? AND user_id=?", (cid, uid))
     now = int(time.time())
-    is_muted = bool(m_row and (not m_row.get("until") or m_row["until"] > now))
-    mute_str = f"🔇 Активен (до {time.strftime('%d.%m %H:%M', time.localtime(m_row['until']))})" if (is_muted and m_row and m_row.get("until")) else ("🔇 Бессрочно" if is_muted else "🔊 Нет")
-
-    warns = await db.fetchall("SELECT * FROM warns WHERE chat_id=? AND user_id=?", (cid, uid))
-    warn_cnt = len(warns)
+    warn_cnt, mute_str = await _dossier_moderation(cid, uid)
     limit = RANK_WARN_LIMITS.get(rank) or 3
     warn_str = f"⚠️ {warn_cnt}/{limit}"
 
@@ -911,10 +1050,12 @@ async def _render_user_dossier(cid: int, uid: int, bot: Bot) -> tuple[str, Inlin
     return text, kb
 
 
-@router.message(Cmd("досье", "досье игрока", "проверить игрока", "чек игрока", "мод чек",
+@router.message(Cmd("досье", "досье игрока", "проверить игрока", "чек игрока", "мод чек", "разбор",
                     section=S_BAN, rank=2, usage="чек [@юзер]",
-                    desc="Карточка модератора с быстрыми действиями"))
+                    desc="Карточка модератора; разбор @ник отправляет историю в личку"))
 async def cmd_dossier(message: Message, bot: Bot, args: str = "", **kw):
+    if kw.get("cmd_name") == "разбор":
+        return await _send_moderation_review(message, bot, args)
     if not await require(message, bot, 2):
         return
     a = (args or "").strip()
@@ -1862,7 +2003,8 @@ async def cmd_silent_mute(message: Message, bot: Bot, args: str = "", **kw):
     await db.execute(
         "INSERT OR REPLACE INTO mutes (chat_id, user_id, reason, by_id, until, ts) VALUES (?,?,?,?,?,?)",
         (message.chat.id, uid, reason, message.from_user.id, (now + secs if secs else 0), now))
-    await log_punish(message.chat.id, uid, "mute", reason, secs, message.from_user.id)
+    await log_punish(message.chat.id, uid, "mute", reason, secs, message.from_user.id,
+                           evidence_message=real_reply(message))
 
     if message.reply_to_message:
         try:
@@ -1904,7 +2046,8 @@ async def cmd_silent_ban(message: Message, bot: Bot, args: str = "", **kw):
     await db.execute(
         "INSERT OR REPLACE INTO bans (chat_id, user_id, reason, by_id, until, ts) VALUES (?,?,?,?,?,?)",
         (message.chat.id, uid, reason, message.from_user.id, 0, now))
-    await log_punish(message.chat.id, uid, "ban", reason, 0, message.from_user.id)
+    await log_punish(message.chat.id, uid, "ban", reason, 0, message.from_user.id,
+                           evidence_message=real_reply(message))
 
     if message.reply_to_message:
         try:

@@ -84,6 +84,7 @@ async def clean_user_from_chat(chat_id: int, user_id: int, username: str | None 
 
     # 4. Удаляем активность в этом чате, чтобы исключить из 'кто неактив'
     await db.execute("DELETE FROM chat_stats WHERE chat_id=? AND user_id=?", (chat_id, user_id))
+    await db.execute("DELETE FROM chat_birthdays WHERE chat_id=? AND user_id=?", (chat_id, user_id))
 
 
 

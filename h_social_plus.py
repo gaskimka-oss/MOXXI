@@ -23,6 +23,8 @@ from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import db
+import core_birthdays as birthdays
+from core_birthdays import birthday_worker, forget_birthday
 from core_ranks import effective_rank, require
 from core_registry import Cmd
 from core_resolve import human_period, resolve_target
@@ -280,40 +282,13 @@ async def cmd_give_compliment(message: Message, bot: Bot, args: str = "", **kw):
 
 
 # ---------------- 47. ДНИ РОЖДЕНИЯ ЧАТА ----------------
-@router.message(Cmd("+др", "мой др", "день рождения", usage="+др [ДД.ММ]",
-                    desc="🎂 Записать свой день рождения для поздравлений"))
-async def cmd_set_birthday(message: Message, bot: Bot, args: str = "", **kw):
-    a = (args or "").strip()
-    parts = a.split(".")
-    if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
-        return await message.reply("Укажите день и месяц через точку, например: <code>+др 15.08</code> или <code>+др 03.11</code>")
-
-    day, month = int(parts[0]), int(parts[1])
-    if day < 1 or day > 31 or month < 1 or month > 12:
-        return await message.reply("Укажите корректную дату.")
-
-    await db.execute(
-        "INSERT INTO chat_birthdays (chat_id, user_id, day, month) VALUES (?, ?, ?, ?) "
-        "ON CONFLICT(chat_id, user_id) DO UPDATE SET day=excluded.day, month=excluded.month",
-        (message.chat.id, message.from_user.id, day, month)
-    )
-    await message.reply(f"🎂 <b>Дата дня рождения сохранена: {day:02d}.{month:02d}!</b> В этот день чат обязательно вас поздравит!")
-
-
-@router.message(Cmd("др список", "именинники", usage="др список",
-                    desc="Показать дни рождения участников чата"))
-async def cmd_list_birthdays(message: Message, bot: Bot, **kw):
-    rows = await db.fetchall("SELECT * FROM chat_birthdays WHERE chat_id=? ORDER BY month, day LIMIT 30", (message.chat.id,))
-    if not rows:
-        return await message.reply("В этом чате пока никто не записал свой день рождения (команда: <code>+др ДД.ММ</code>).")
-
-    lines = ["🎂 <b>КАЛЕНДАРЬ ДНЕЙ РОЖДЕНИЙ ЧАТА:</b>\n"]
-    for r in rows:
-        u = await db.get_user(r["user_id"])
-        u_name = u["first_name"] if u else f"ID {r['user_id']}"
-        lines.append(f"• <b>{r['day']:02d}.{r['month']:02d}</b> — {mention_id(r['user_id'], u_name)}")
-
-    await message.reply("\n".join(lines))
+router.message(Cmd("+др", "мой др", "день рождения", usage="+др ДД.ММ[.ГГГГ]",
+                   desc="Записать свой день рождения в этой беседе"))(birthdays.set_birthday)
+router.message(Cmd("дрлист", "др лист", "др список", "именинники", usage="дрлист [страница]",
+                   desc="Дни рождения участников этой беседы"))(birthdays.list_birthdays)
+router.message(Cmd("-др", usage="-др",
+                   desc="Убрать свою дату в этой беседе"))(birthdays.remove_birthday)
+router.callback_query(F.data.startswith("chat_birthday:"))(birthdays.cheer_birthday)
 
 
 # ---------------- 50. СЕКРЕТНЫЕ ПРОМОКОДЫ (ТОЛЬКО ВЛАДЕЛЬЦЫ БОТА) ----------------

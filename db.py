@@ -154,7 +154,8 @@ CREATE TABLE IF NOT EXISTS punishments (
     kind TEXT NOT NULL,                   -- mute | ban | warn | kick
     reason TEXT, rule TEXT, seconds INTEGER DEFAULT 0,
     by_id INTEGER, ts INTEGER, active INTEGER NOT NULL DEFAULT 1,
-    lifted_by INTEGER, lifted_ts INTEGER);
+    lifted_by INTEGER, lifted_ts INTEGER,
+    evidence_msg_id INTEGER, evidence_text TEXT);
 CREATE INDEX IF NOT EXISTS idx_pun_chat ON punishments(chat_id, user_id);
 
 CREATE TABLE IF NOT EXISTS daily_stats (
@@ -889,7 +890,24 @@ CREATE TABLE IF NOT EXISTS chat_birthdays (
     user_id INTEGER NOT NULL,
     day INTEGER NOT NULL,
     month INTEGER NOT NULL,
+    birth_year INTEGER,
     PRIMARY KEY(chat_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_birthdays_date ON chat_birthdays(month,day);
+CREATE TABLE IF NOT EXISTS chat_birthday_posts (
+    chat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,
+    message_id INTEGER,
+    PRIMARY KEY (chat_id, user_id, year)
+);
+CREATE TABLE IF NOT EXISTS chat_birthday_cheers (
+    chat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,
+    by_id INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, user_id, year, by_id)
 );
 
 CREATE TABLE IF NOT EXISTS promocodes (
@@ -1385,6 +1403,8 @@ async def _migrate() -> None:
     except Exception:
         pass
     wanted = {
+        "chat_birthdays": [("birth_year", "INTEGER")],
+        "punishments": [("evidence_msg_id", "INTEGER"), ("evidence_text", "TEXT")],
         "staff": [("pos", "INTEGER NOT NULL DEFAULT 0"),
                   ("left_chat", "INTEGER NOT NULL DEFAULT 0")],
         "cmd_personal": [("mode", "TEXT NOT NULL DEFAULT 'allow'")],

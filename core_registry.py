@@ -228,7 +228,7 @@ class Cmd(Filter):
         self.need_prefix = need_prefix
         self.group_only = group_only
         ALL_NAMES.update(self.names)
-        if not hidden:
+        if not hidden and not any(c.key == self.key for c in REGISTRY):
             REGISTRY.append(CmdInfo(tuple(names), section, usage or names[0],
                                     desc, rank, key=self.key,
                                     group_only=group_only))

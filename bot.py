@@ -106,6 +106,10 @@ import h_staff_salaries as staff_salaries
 import h_custom_donates as custom_donates
 import h_whisper_anon as whisper_anon
 import h_command_discovery as command_discovery
+import h_player_lab as player_lab
+import h_admin_lab as admin_lab
+import h_community_lab as community_lab
+import h_moxxi_lab as moxxi_lab
 import h_buff_market as buff_market
 
 logging.basicConfig(level=logging.INFO,
@@ -614,6 +618,11 @@ async def main() -> None:
 
     @dp.message.outer_middleware()
     async def autodelete_outer_mw(handler, event: Message, data: dict):
+        if event.chat.type in {"group", "supergroup"} and event.left_chat_member:
+            try:
+                await social_plus.forget_birthday(event.chat.id, event.left_chat_member.id)
+            except Exception:
+                log.exception("Birthday cleanup after service leave failed")
         if event and event.chat and event.chat.type in {"group", "supergroup"} and event.from_user and not event.from_user.is_bot:
             try:
                 await autodelete.check_and_trigger_autodelete(data["bot"], event)
@@ -642,12 +651,17 @@ async def main() -> None:
         staff_hq.router, winter_event.router, advent.router, winter_boss_santa.router, autodelete.router,
         staff_salaries.router, custom_donates.router, whisper_anon.router, command_discovery.router,
         buff_market.router,
+        player_lab.router, admin_lab.router, community_lab.router, moxxi_lab.router,
     )
     for r in command_routers:
         r.message.middleware(access_middleware)
 
     dp.include_router(buff_market.router)
     dp.include_router(command_discovery.router)
+    dp.include_router(player_lab.router)
+    dp.include_router(admin_lab.router)
+    dp.include_router(community_lab.router)
+    dp.include_router(moxxi_lab.router)
     dp.include_router(whisper_anon.router)
     dp.include_router(staff_salaries.router)
     dp.include_router(custom_donates.router)
@@ -760,6 +774,7 @@ async def main() -> None:
     asyncio.create_task(staff_hq.staff_afk_watchdog_loop(bot))
     asyncio.create_task(owner_panel.scheduled_announcements_worker(bot))
     asyncio.create_task(telemetry.telemetry_worker(bot))
+    asyncio.create_task(social_plus.birthday_worker(bot))
     await health.start()          # порт для healthcheck хостинга
 
     loop = asyncio.get_running_loop()

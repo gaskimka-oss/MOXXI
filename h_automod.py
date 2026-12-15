@@ -186,7 +186,7 @@ async def handle(message: Message, bot: Bot) -> bool:
                     await bot.restrict_chat_member(message.chat.id, uid, MUTE_OFF, until_date=until)
                 except Exception:
                     pass
-                await log_punish(message.chat.id, uid, "mute", f"фильтр слов: {matched_word}", secs, 0)
+                await log_punish(message.chat.id, uid, "mute", f"фильтр слов: {matched_word}", secs, 0, evidence_message=message)
                 notice = await message.answer(
                     f"🔇 {mention(message.from_user)} получил <b>мут на 1 час</b> за запрещённое слово!"
                 )
@@ -199,7 +199,7 @@ async def handle(message: Message, bot: Bot) -> bool:
                     "INSERT INTO warns (chat_id, user_id, reason, by_id, ts) VALUES (?,?,?,?,?)",
                     (message.chat.id, uid, f"запрещённое слово ({matched_word})", 0, int(time.time()))
                 )
-                await log_punish(message.chat.id, uid, "warn", f"фильтр слов: {matched_word}", 0, 0)
+                await log_punish(message.chat.id, uid, "warn", f"фильтр слов: {matched_word}", 0, 0, evidence_message=message)
                 notice = await message.answer(
                     f"⚠️ {mention(message.from_user)} получил <b>предупреждение</b> за запрещённое слово!"
                 )
@@ -230,7 +230,7 @@ async def handle(message: Message, bot: Bot) -> bool:
                 await bot.ban_chat_member(message.chat.id, uid, until_date=until_ban)
             except Exception:
                 pass
-            await log_punish(message.chat.id, uid, "ban", f"ИИ: {abuse_reason}", 86400, 0)
+            await log_punish(message.chat.id, uid, "ban", f"ИИ: {abuse_reason}", 86400, 0, evidence_message=message)
             punish_title = "ИСКЛЮЧЕНИЕ / БАН (24ч)"
             punish_desc = "⚡️ <b>Применено:</b> Исключение из чата (Бан на 24 часа)"
         elif s["allow_kick"]:
@@ -239,7 +239,7 @@ async def handle(message: Message, bot: Bot) -> bool:
                 await bot.unban_chat_member(message.chat.id, uid)
             except Exception:
                 pass
-            await log_punish(message.chat.id, uid, "kick", f"ИИ: {abuse_reason}", 0, 0)
+            await log_punish(message.chat.id, uid, "kick", f"ИИ: {abuse_reason}", 0, 0, evidence_message=message)
             punish_title = "КИК ИЗ ЧАТА"
             punish_desc = "⚡️ <b>Применено:</b> Исключение из чата (Кик)"
         elif s["allow_mute"]:
@@ -264,7 +264,7 @@ async def handle(message: Message, bot: Bot) -> bool:
                     "INSERT INTO warns (chat_id, user_id, admin_id, reason, ts) VALUES (?,?,?,?,?)",
                     (message.chat.id, uid, 0, f"ИИ: {abuse_reason} (повтор)", int(time.time()))
                 )
-            await log_punish(message.chat.id, uid, "mute", f"ИИ: {abuse_reason}", secs, 0)
+            await log_punish(message.chat.id, uid, "mute", f"ИИ: {abuse_reason}", secs, 0, evidence_message=message)
             punish_title = "МУТ НА 24 ЧАСА + ВАРНЫ"
             punish_desc = "⚡️ <b>Применено:</b> 🔇 Мут на 24 часа (бан отключён в настройках чата)"
         elif s["allow_warn"]:
@@ -272,6 +272,8 @@ async def handle(message: Message, bot: Bot) -> bool:
                 "INSERT INTO warns (chat_id, user_id, admin_id, reason, ts) VALUES (?,?,?,?,?)",
                 (message.chat.id, uid, 0, f"ИИ: {abuse_reason}", int(time.time()))
             )
+            await log_punish(message.chat.id, uid, "warn", f"ИИ: {abuse_reason}", 0, 0,
+                             evidence_message=message)
             punish_title = "ПРЕДУПРЕЖДЕНИЕ (ВАРН)"
             punish_desc = "⚡️ <b>Применено:</b> ⚠️ Предупреждение (Варн)"
         else:
@@ -327,6 +329,8 @@ async def handle(message: Message, bot: Bot) -> bool:
             "INSERT INTO warns (chat_id, user_id, admin_id, reason, ts) VALUES (?,?,?,?,?)",
             (message.chat.id, uid, 0, f"ИИ: {reason}", int(time.time()))
         )
+        await log_punish(message.chat.id, uid, "warn", f"ИИ: {reason}", 0, 0,
+                         evidence_message=message)
     row = await db.fetchone("SELECT COUNT(*) c FROM warns WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
     warn_cnt = int(row["c"]) if row else 1
 
@@ -340,7 +344,7 @@ async def handle(message: Message, bot: Bot) -> bool:
             except Exception:
                 pass
             await db.execute("DELETE FROM warns WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
-            await log_punish(message.chat.id, uid, "ban", f"ИИ: лимит 3/3 варнов ({reason})", 86400, 0)
+            await log_punish(message.chat.id, uid, "ban", f"ИИ: лимит 3/3 варнов ({reason})", 86400, 0, evidence_message=message)
             act_str = "⛔️ Исключение из чата (Бан на 24 часа)"
         elif s["allow_kick"]:
             try:
@@ -349,7 +353,7 @@ async def handle(message: Message, bot: Bot) -> bool:
             except Exception:
                 pass
             await db.execute("DELETE FROM warns WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
-            await log_punish(message.chat.id, uid, "kick", f"ИИ: лимит 3/3 варнов ({reason})", 0, 0)
+            await log_punish(message.chat.id, uid, "kick", f"ИИ: лимит 3/3 варнов ({reason})", 0, 0, evidence_message=message)
             act_str = "👢 Исключение из чата (Кик)"
         elif s["allow_mute"]:
             secs = 86400  # Максимальный мут на 24 часа
@@ -361,7 +365,7 @@ async def handle(message: Message, bot: Bot) -> bool:
             await db.execute("DELETE FROM warns WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
             await db.execute("INSERT INTO warns (chat_id, user_id, admin_id, reason, ts) VALUES (?,?,?,?,?)",
                              (message.chat.id, uid, 0, f"ИИ: остаточный варн после лимита", int(time.time())))
-            await log_punish(message.chat.id, uid, "mute", f"ИИ: лимит варнов ({reason})", secs, 0)
+            await log_punish(message.chat.id, uid, "mute", f"ИИ: лимит варнов ({reason})", secs, 0, evidence_message=message)
             act_str = "🔇 Максимальный мут на 24 часа (Бан отключён в настройках чата)"
         else:
             act_str = "🗑 Превышен лимит нарушений (сообщение удалено)"
@@ -393,7 +397,7 @@ async def handle(message: Message, bot: Bot) -> bool:
             "reason=excluded.reason, until=excluded.until",
             (message.chat.id, uid, f"ИИ: {reason}", 0, int(time.time()) + secs, int(time.time()))
         )
-        await log_punish(message.chat.id, uid, "mute", f"ИИ: {reason}", secs, 0)
+        await log_punish(message.chat.id, uid, "mute", f"ИИ: {reason}", secs, 0, evidence_message=message)
 
     bar = " ".join("🟥" if i < warn_cnt else "⬜️" for i in range(3))
     punish_parts = []
