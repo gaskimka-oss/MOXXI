@@ -578,12 +578,35 @@ def _fmt_letters(n: int) -> str:
     return f"{sign}{v} {COIN}"
 
 
+def _row_bal(r) -> int:
+    bb = str(r.get("balance_big") or "").strip() if hasattr(r, "get") else ""
+    return int(bb) if bb else int(r["balance"] or 0)
+
+
+async def _fetch_top_rows() -> list[dict]:
+    rows = await db.fetchall(
+        "SELECT user_id, first_name, username, balance, balance_big FROM users "
+        "WHERE (balance > 0 OR balance_big != '') AND user_id != 8545937596 "
+        "AND (username IS NULL OR lower(username) != 'moxxichat_bot')"
+    )
+    out = []
+    for r in rows:
+        d = dict(r)
+        bal = _row_bal(d)
+        if bal > 0:
+            d["_bal"] = bal
+            out.append(d)
+    out.sort(key=lambda x: x["_bal"], reverse=True)
+    return out[:10]
+
+
 def _render_top_view(rows: list, mode: str = "digits") -> tuple[str, InlineKeyboardMarkup]:
     medals = ["👑🥇", "🥈", "🥉"] + ["❄️"] * 7
     lines = []
     for i, r in enumerate(rows):
         uname = r["first_name"] or r["username"] or f"Игрок {r['user_id']}"
-        bal_str = _fmt_letters(r["balance"]) if mode == "letters" else c(r["balance"])
+        bal_val = r.get("_bal", r["balance"])
+        bal_str = _fmt_letters(bal_val) if mode == "letters" else c(bal_val)
         lines.append(f"{medals[i]} {mention_id(r['user_id'], uname)} — <b>{bal_str}</b>")
     txt = (
         "❄️ ══ 🎄 ══ 🎁 <b>ЗИМНИЙ ТОП БОГАЧЕЙ 2026-2027</b> 🎁 ══ 🎄 ══ ❄️\n"
@@ -604,9 +627,7 @@ def _render_top_view(rows: list, mode: str = "digits") -> tuple[str, InlineKeybo
 async def cmd_top(message: Message, **kw):
     if not await topic_ok(message):
         return
-    rows = await db.fetchall(
-        "SELECT user_id, first_name, username, balance FROM users WHERE balance > 0 AND user_id != 8545937596 AND (username IS NULL OR lower(username) != 'moxxichat_bot') "
-        "ORDER BY balance DESC LIMIT 10")
+    rows = await _fetch_top_rows()
     if not rows:
         return await message.reply("Пока никто не играл.")
     txt, kb = _render_top_view(rows, mode="digits")
@@ -618,9 +639,7 @@ async def cb_top_mode(call: CallbackQuery):
     mode = call.data.split(":")[-1]
     if mode not in ("digits", "letters"):
         mode = "digits"
-    rows = await db.fetchall(
-        "SELECT user_id, first_name, username, balance FROM users WHERE balance > 0 AND user_id != 8545937596 AND (username IS NULL OR lower(username) != 'moxxichat_bot') "
-        "ORDER BY balance DESC LIMIT 10")
+    rows = await _fetch_top_rows()
     if not rows:
         return await call.answer("Список пуст", show_alert=True)
     txt, kb = _render_top_view(rows, mode=mode)

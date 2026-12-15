@@ -1419,7 +1419,8 @@ async def _migrate() -> None:
                   ("snowflakes", "INTEGER NOT NULL DEFAULT 0"),
                   ("ref_by", "INTEGER NOT NULL DEFAULT 0"),
                   ("ref_count", "INTEGER NOT NULL DEFAULT 0"),
-                  ("ref_bonus_milestones", "INTEGER NOT NULL DEFAULT 0")],
+                  ("ref_bonus_milestones", "INTEGER NOT NULL DEFAULT 0"),
+                  ("balance_big", "TEXT NOT NULL DEFAULT ''")],
         "chats": [
             ("snowflakes", "INTEGER NOT NULL DEFAULT 0"),
             ("tree_level", "INTEGER NOT NULL DEFAULT 1"),
@@ -1509,6 +1510,10 @@ async def _migrate() -> None:
 
     try:
         await _conn.execute("UPDATE users SET lang='ru' WHERE lang IS NULL OR lang=''")
+    except Exception:
+        pass
+    try:
+        await _conn.execute("UPDATE users SET balance_big = CAST(balance AS TEXT) WHERE balance_big IS NULL OR balance_big = ''")
     except Exception:
         pass
 
@@ -2115,11 +2120,15 @@ async def touch_user(user_id: int, username: str | None, first_name: str | None)
 
 
 async def get_balance(user_id: int) -> int:
-    row = await fetchone("SELECT balance FROM users WHERE user_id=?", (user_id,))
+    row = await fetchone("SELECT balance, balance_big FROM users WHERE user_id=?", (user_id,))
     if not row:
         u = await get_user(user_id)
-        return int(u["balance"]) if u else 0
-    return int(row["balance"])
+        if not u:
+            return 0
+        bb = str(u.get("balance_big") or "").strip()
+        return int(bb) if bb else int(u.get("balance") or 0)
+    bb = str(row.get("balance_big") or "").strip()
+    return int(bb) if bb else int(row["balance"] or 0)
 
 
 MAX_SQL_INT = 9_223_372_036_854_775_807  # Максимальное 64-битное число SQLite (9.22 квинтиллиона)
@@ -2143,25 +2152,27 @@ async def add_balance(user_id: int, amount: int, action: str = "", meta: str = "
         except Exception:
             pass
 
-    # Поддерживаем максимальный размер 64-битного целого числа SQLite (9 квинтиллионов)
-    amt = max(-MAX_SQL_INT, min(MAX_SQL_INT, amt))
+    cur = await get_balance(user_id)
+    new_bal = max(0, cur + amt)
+    sql_bal = min(new_bal, MAX_SQL_INT)
     await execute(
-        "UPDATE users SET balance = MIN(?, MAX(0, balance + ?)) WHERE user_id=?",
-        (MAX_SQL_INT, amt, user_id)
+        "UPDATE users SET balance=?, balance_big=? WHERE user_id=?",
+        (sql_bal, str(new_bal), user_id)
     )
     if action:
+        log_amt = max(-MAX_SQL_INT, min(MAX_SQL_INT, amt))
         await execute(
             "INSERT INTO log (user_id, action, amount, meta, ts) VALUES (?,?,?,?,?)",
-            (user_id, action, amt, meta, int(time.time())),
+            (user_id, action, log_amt, meta, int(time.time())),
         )
-    row = await fetchone("SELECT balance FROM users WHERE user_id=?", (user_id,))
-    return row["balance"] if row else 0
+    return new_bal
 
 
 async def set_balance(user_id: int, amount: int) -> int:
     await get_user(user_id)
-    val = max(0, min(MAX_SQL_INT, int(amount)))
-    await execute("UPDATE users SET balance=? WHERE user_id=?", (val, user_id))
+    val = max(0, int(amount))
+    sql_bal = min(val, MAX_SQL_INT)
+    await execute("UPDATE users SET balance=?, balance_big=? WHERE user_id=?", (sql_bal, str(val), user_id))
     return val
 
 async def get_crystals(user_id: int) -> int:
