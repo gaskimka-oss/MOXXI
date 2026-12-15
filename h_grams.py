@@ -585,15 +585,13 @@ async def cmd_top(message: Message, **kw):
 
 @router.message(Cmd("восстановить топ", "сброс топа", "сбросить топ", "вернуть топ", "фикс топа", "исправить топ",
                     "вернуть балансы", "слить базы", "восстановить базу", "восстановить уровни",
-                    "restore top", "reset top", section=S,
+                    "restore top", "reset top", section=S, rank=10, hidden=True,
                     usage="восстановить топ", desc="Объединить базы 22 и 03, восстановить балансы, уровни и предприятия"))
 async def cmd_restore_top(message: Message, bot: Bot, **kw):
     import config
-    from core_ranks import effective_rank
-    have = await effective_rank(message, bot)
-    is_admin = bool(message.from_user and (message.from_user.id == config.OWNER_ID or message.from_user.id in config.ADMINS or message.from_user.id in (8412527198, 8297844640, 6592023977)))
-    if have < 6 and not is_admin:
-        return await message.reply("🔒 Команда доступна техническому администратору и руководству.")
+    uid = message.from_user.id if message.from_user else 0
+    if not config.is_bot_owner(uid):
+        return await message.reply("🔒 Команда доступна только владельцу бота.")
     
     import core_restore_merge
     res = await core_restore_merge.apply_full_merge(force=True)
@@ -618,15 +616,13 @@ async def cmd_restore_top(message: Message, bot: Bot, **kw):
 @router.message(Cmd("снести фермы", "сброс ферм", "сбросить фермы", "снести бизнесы", "сброс бизнесов",
                     "сбросить бизнесы", "сброс экономики", "сбросить экономику", "снести все фермы",
                     "вайп ферм", "вайп бизнесов", "вайп экономики", "сброс уровней", "reset biz",
-                    section=S,
+                    section=S, rank=10, hidden=True,
                     usage="снести фермы", desc="Снести все купленные фермы/заводы, сбросить уровни и вернуть балансы"))
 async def cmd_wipe_businesses(message: Message, bot: Bot, **kw):
     import config
-    from core_ranks import effective_rank
-    have = await effective_rank(message, bot)
-    is_admin = bool(message.from_user and (message.from_user.id == config.OWNER_ID or message.from_user.id in config.ADMINS or message.from_user.id in (8412527198, 8297844640, 6592023977)))
-    if have < 6 and not is_admin:
-        return await message.reply("🔒 Команда доступна техническому администратору и руководству.")
+    uid = message.from_user.id if message.from_user else 0
+    if not config.is_bot_owner(uid):
+        return await message.reply("🔒 Снос экономики и балансов заблокирован (доступно только владельцу бота).")
 
     res = await db.reset_all_businesses_and_levels()
     rows = await db.fetchall(
