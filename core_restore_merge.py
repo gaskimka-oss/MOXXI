@@ -16,10 +16,150 @@ MERGED_STATS: dict[int, tuple[int, int, int]] = {6546403839: (658, 658, 342), 65
 MERGED_BIZ: list[tuple[int, str, int]] = [(6546403839, 'farm', 1), (6546403839, 'cafe', 1), (8594429390, 'farm', 1), (8594429390, 'cafe', 1), (6592023977, 'farm', 1), (6592023977, 'cafe', 1), (7455696247, 'farm', 1), (7455696247, 'cafe', 1), (7455696247, 'house', 1), (7455696247, 'autoservice', 1), (7455696247, 'factory', 1), (7455696247, 'pizzeria', 1), (8631638229, 'farm', 1), (8631638229, 'cafe', 1), (8873003532, 'autoservice', 1), (8873003532, 'house', 1), (8873003532, 'cafe', 1), (8873003532, 'farm', 1), (8631638229, 'house', 1), (8631638229, 'autoservice', 1), (8594429390, 'autoservice', 1), (8631638229, 'factory', 1), (8631638229, 'pizzeria', 1), (6546403839, 'house', 1), (6546403839, 'autoservice', 1), (8631638229, 'mall', 1), (8631638229, 'port', 1), (6546403839, 'factory', 1), (6546403839, 'pizzeria', 1), (8873003532, 'pizzeria', 1), (8873003532, 'factory', 1), (8873003532, 'skyscraper', 1), (8873003532, 'mine', 1), (8873003532, 'port', 1), (8873003532, 'mall', 1), (8594429390, 'house', 1), (8594429390, 'factory', 1), (8297844640, 'farm', 1), (8297844640, 'cafe', 1), (6592023977, 'house', 1), (6592023977, 'autoservice', 1), (6592023977, 'factory', 1), (6592023977, 'pizzeria', 1), (6592023977, 'mall', 1), (6592023977, 'port', 1), (6592023977, 'mine', 1), (6592023977, 'skyscraper', 1), (8594429390, 'pizzeria', 1), (8594429390, 'mall', 1), (8594429390, 'port', 1), (8594429390, 'mine', 1), (8594429390, 'skyscraper', 1), (6546403839, 'mall', 1), (6546403839, 'port', 1), (8410243431, 'farm', 1), (8410243431, 'cafe', 1), (8631638229, 'mine', 1), (8631638229, 'skyscraper', 1), (1174898930, 'cafe', 1), (8412527198, 'farm', 1), (8412527198, 'cafe', 1), (8412527198, 'pizzeria', 1), (8873003532, 'power', 1), (8873003532, 'airline', 1), (8412527198, 'house', 1), (8412527198, 'autoservice', 1), (8873003532, 'rig', 1), (8412527198, 'factory', 1), (8873003532, 'biolab', 1), (8873003532, 'space', 1), (6592023977, 'power', 1), (8873003532, 'starlink', 1), (6592023977, 'airline', 1), (8873003532, 'bank', 1), (1174898930, 'autoservice', 1), (8410243431, 'port', 1), (8297844640, 'house', 1), (8297844640, 'autoservice', 1), (8873003532, 'moon', 1), (6592023977, 'rig', 1), (8410243431, 'house', 1), (8410243431, 'autoservice', 1), (8631638229, 'power', 1), (8631638229, 'airline', 1), (8410243431, 'factory', 1), (8410243431, 'pizzeria', 1), (1174898930, 'pizzeria', 1), (1174898930, 'mall', 1), (1174898930, 'port', 1), (8631638229, 'rig', 1), (1174898930, 'mine', 1), (1174898930, 'skyscraper', 1), (7455696247, 'mall', 1), (6592023977, 'biolab', 1), (7455696247, 'port', 1), (7455696247, 'mine', 1), (7455696247, 'skyscraper', 1), (6546403839, 'mine', 1), (6546403839, 'skyscraper', 1), (6546403839, 'power', 1), (6546403839, 'airline', 1), (5975794676, 'farm', 1), (5975794676, 'cafe', 1), (5975794676, 'house', 1), (5975794676, 'autoservice', 1), (8594429390, 'power', 1), (8594429390, 'airline', 1), (8594429390, 'rig', 1), (5975794676, 'pizzeria', 1), (5975794676, 'factory', 1), (8631638229, 'biolab', 1), (8594429390, 'biolab', 1), (5267621771, 'house', 1), (5267621771, 'farm', 1), (6546403839, 'rig', 1), (5975794676, 'mall', 1), (5975794676, 'port', 1), (8631638229, 'space', 1), (8594429390, 'space', 1), (8631638229, 'starlink', 1), (8631638229, 'bank', 1), (5146381403, 'farm', 1), (5146381403, 'autoservice', 1), (5146381403, 'house', 1), (5146381403, 'cafe', 1), (5146381403, 'factory', 1), (5146381403, 'pizzeria', 1), (5146381403, 'mall', 1), (5146381403, 'port', 1), (5146381403, 'mine', 1), (5146381403, 'skyscraper', 1), (5146381403, 'power', 1), (5146381403, 'airline', 1), (5146381403, 'rig', 1), (6546403839, 'biolab', 1), (5975794676, 'mine', 1), (5975794676, 'skyscraper', 1), (5146381403, 'biolab', 1), (5146381403, 'starlink', 1), (5146381403, 'bank', 1), (5146381403, 'moon', 1), (6546403839, 'space', 1), (5146381403, 'asteroid', 1), (8631638229, 'moon', 1), (8873003532, 'orbital', 1)]
 
 
+async def transfer_account(old_uid: int, new_uid: int, *, db_mod=None, fallback_pozitiv: bool = False) -> dict:
+    """Переносит все активы, бизнесы, апгрейды, снежинки, баланс и профиль с old_uid на new_uid и удаляет old_uid."""
+    import db as _default_db
+    db = db_mod or _default_db
+    now = int(time.time())
+    MAX_SQL_INT = 9_223_372_036_854_775_807
+
+    old_u = await db.fetchone("SELECT * FROM users WHERE user_id=?", (old_uid,))
+    new_u = await db.fetchone("SELECT * FROM users WHERE user_id=?", (new_uid,))
+    if not old_u and not fallback_pozitiv:
+        return {"transferred": False, "reason": "old_user_not_found"}
+
+    if not new_u:
+        uname = (old_u["username"] if old_u else None)
+        fname = (old_u["first_name"] if old_u else "Pozitiv26") or "Игрок"
+        await db.execute(
+            "INSERT OR IGNORE INTO users (user_id, username, first_name, balance, balance_big, created_at) "
+            "VALUES (?, ?, ?, 0, '0', ?)",
+            (new_uid, uname, fname, now),
+        )
+        new_u = await db.fetchone("SELECT * FROM users WHERE user_id=?", (new_uid,))
+
+    # Значения old_uid (или эталонный снимок от 19.12 10:50 если старый акк уже удалён)
+    def _big_bal(u) -> int:
+        if not u:
+            return 0
+        bb = str(u.get("balance_big") or "").strip()
+        if bb and bb.lstrip("-").isdigit():
+            return max(int(u.get("balance") or 0), int(bb))
+        return int(u.get("balance") or 0)
+
+    if old_u:
+        old_bal = _big_bal(old_u)
+        old_bank = int(old_u.get("bank") or 0)
+        old_xp = int(old_u.get("xp") or 0)
+        old_rep = int(old_u.get("rep") or 0)
+        old_msgs = int(old_u.get("messages") or 0)
+        old_grams = int(old_u.get("grams") or 0)
+        old_coins = int(old_u.get("coins") or 0)
+        old_crys = int(old_u.get("crystals") or 0)
+        old_sf = int(old_u.get("snowflakes") or 0)
+    else:
+        old_bal, old_bank, old_xp, old_rep, old_msgs = 7_267_969, 0, 63, 0, 21
+        old_grams, old_coins, old_crys, old_sf = 0, 0, 0, 99
+
+    new_bal = _big_bal(new_u) + old_bal
+    bal_sql = min(MAX_SQL_INT, max(0, new_bal))
+    await db.execute(
+        "UPDATE users SET balance=?, balance_big=?, bank=bank+?, xp=xp+?, rep=rep+?, messages=messages+?, "
+        "grams=grams+?, coins=coins+?, crystals=crystals+?, snowflakes=snowflakes+? WHERE user_id=?",
+        (bal_sql, str(new_bal), old_bank, old_xp, old_rep, old_msgs, old_grams, old_coins, old_crys, old_sf, new_uid),
+    )
+
+    # Бизнесы и апгрейды
+    biz_rows = await db.fetchall("SELECT biz_key, count, last_collect, purchased_at FROM user_businesses WHERE user_id=?", (old_uid,))
+    if not biz_rows and fallback_pozitiv:
+        biz_rows = [
+            {"biz_key": k, "count": 1, "last_collect": now, "purchased_at": now}
+            for k in ("farm", "cafe", "house", "autoservice")
+        ]
+    for br in biz_rows:
+        await db.execute(
+            "INSERT INTO user_businesses (user_id, biz_key, count, last_collect, purchased_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, biz_key) DO UPDATE SET count=MAX(count, excluded.count)",
+            (new_uid, br["biz_key"], int(br["count"] or 1), int(br["last_collect"] or now), int(br["purchased_at"] or now)),
+        )
+
+    upg_rows = await db.fetchall("SELECT biz_key, level FROM business_upgrades WHERE user_id=?", (old_uid,))
+    if not upg_rows and fallback_pozitiv:
+        upg_rows = [{"biz_key": k, "level": 5} for k in ("farm", "cafe", "house", "autoservice")]
+    for ur in upg_rows:
+        await db.execute(
+            "INSERT INTO business_upgrades (user_id, biz_key, level) VALUES (?, ?, ?) "
+            "ON CONFLICT(user_id, biz_key) DO UPDATE SET level=MAX(level, excluded.level)",
+            (new_uid, ur["biz_key"], int(ur["level"] or 1)),
+        )
+
+    # Игровая статистика (XP, победы), инвентарь, машины, питомцы, стрики, статистика в чатах
+    old_gs = await db.fetchone("SELECT xp, games_played, games_won FROM game_stats WHERE user_id=?", (old_uid,))
+    if not old_gs and fallback_pozitiv:
+        old_gs = {"xp": 22, "games_played": 22, "games_won": 3}
+    if old_gs:
+        await db.execute(
+            "INSERT INTO game_stats (user_id, xp, games_played, games_won) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET xp=xp+excluded.xp, games_played=games_played+excluded.games_played, games_won=games_won+excluded.games_won",
+            (new_uid, int(old_gs["xp"] or 0), int(old_gs["games_played"] or 0), int(old_gs["games_won"] or 0)),
+        )
+    for tbl in ("user_inventory", "user_cars", "user_pets", "user_jobs", "user_achievements"):
+        try:
+            await db.execute(f"UPDATE OR IGNORE {tbl} SET user_id=? WHERE user_id=?", (new_uid, old_uid))
+        except Exception:
+            pass
+    old_ds = await db.fetchone("SELECT streak, max_streak, last_ts FROM daily_streaks WHERE user_id=?", (old_uid,))
+    if old_ds:
+        await db.execute(
+            "INSERT INTO daily_streaks (user_id, streak, max_streak, last_ts) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET streak=MAX(streak, excluded.streak), max_streak=MAX(max_streak, excluded.max_streak)",
+            (new_uid, int(old_ds["streak"] or 0), int(old_ds["max_streak"] or 0), int(old_ds["last_ts"] or 0)),
+        )
+    for cs in await db.fetchall("SELECT chat_id, messages, xp, last_seen FROM chat_stats WHERE user_id=?", (old_uid,)):
+        await db.execute(
+            "INSERT INTO chat_stats (chat_id, user_id, messages, xp, last_seen) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET messages=messages+excluded.messages, xp=xp+excluded.xp, last_seen=MAX(last_seen, excluded.last_seen)",
+            (cs["chat_id"], new_uid, int(cs["messages"] or 0), int(cs["xp"] or 0), int(cs["last_seen"] or 0)),
+        )
+    for dc in await db.fetchall("SELECT cmd_key, discovered_at FROM user_discovered_commands WHERE user_id=?", (old_uid,)):
+        await db.execute(
+            "INSERT OR IGNORE INTO user_discovered_commands (user_id, cmd_key, discovered_at) VALUES (?, ?, ?)",
+            (new_uid, dc["cmd_key"], dc["discovered_at"]),
+        )
+
+    # Полное удаление старого аккаунта old_uid
+    for del_tbl in (
+        "user_businesses", "business_upgrades", "game_stats", "user_inventory",
+        "user_cars", "user_pets", "user_jobs", "user_achievements", "daily_streaks",
+        "daily_stats", "daily_user_activity", "cooldowns", "relations",
+        "profiles", "chat_profiles", "chat_stats", "chat_members",
+        "first_seen", "user_discovered_commands", "users",
+    ):
+        try:
+            await db.execute(f"DELETE FROM {del_tbl} WHERE user_id=?", (old_uid,))
+        except Exception:
+            pass
+
+    return {"transferred": True, "old_uid": old_uid, "new_uid": new_uid, "new_bal": new_bal, "biz_moved": len(biz_rows)}
+
+
+async def apply_pozitiv26_transfer() -> dict:
+    """Одноразовый перенос POZITIV26 (5163011710) -> новый аккаунт Pozitiv26 (9067554097)."""
+    import db
+    if await db.get_setting(0, "merge_pozitiv26_applied", "0") == "1":
+        return {"applied": False}
+    res = await transfer_account(5163011710, 9067554097, db_mod=db, fallback_pozitiv=True)
+    await db.set_setting(0, "merge_pozitiv26_applied", "1")
+    log.info("✅ Автоперенос POZITIV26 (5163011710 -> 9067554097): %s", res)
+    return {"applied": True, **res}
+
+
 async def apply_full_merge(force: bool = False) -> dict:
     """Применяет полное объединение балансов, уровней XP и бизнесов."""
     import db
-    
+
+    await apply_pozitiv26_transfer()
+
     if not force:
         done = await db.get_setting(0, "merge_22_03_applied", "0")
         if done == "1":

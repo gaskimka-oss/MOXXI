@@ -20,10 +20,9 @@ def _int_list(raw: str) -> list[int]:
 # --- Основное -------------------------------------------------------------
 BOT_TOKEN: str = os.getenv("BOT_TOKEN", "").strip()
 # ID владельца зашит в код: переменная окружения на хостинге не долетает.
-DEFAULT_OWNER = 8036974481
+DEFAULT_OWNER = 8412527198
 SIMBA_ID = 8412527198
-FANAT_ID = 8036974481
-BOT_OWNERS: set[int] = {FANAT_ID, SIMBA_ID}
+BOT_OWNERS: set[int] = {SIMBA_ID}
 
 
 def _owner() -> int:

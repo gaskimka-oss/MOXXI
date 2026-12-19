@@ -37,14 +37,15 @@ TAG = "#moxxi_backup"
 # интервал создания бэкапов (минуты) — по умолчанию 60 минут (чтобы не спамить в ЛС)
 INTERVAL_MIN = int(os.getenv("BACKUP_INTERVAL_MIN", "60") or 60)
 
-_last_backup_msgs: dict[int, int] = {}
+_last_backup_msgs: dict[tuple[int, str], int] = {}
+_last_saved_rows: int = 0
 _quick_backup_task: asyncio.Task | None = None
 
 
 def backup_chats() -> list[int]:
     """Куда уходит файл базы: строго владельцу бота / администрации."""
-    owner_id = int(getattr(config, "OWNER_ID", 0) or getattr(config, "DEFAULT_OWNER", 8036974481))
-    return [owner_id] if owner_id else [8036974481]
+    owner_id = int(getattr(config, "OWNER_ID", 0) or getattr(config, "DEFAULT_OWNER", 8412527198))
+    return [owner_id] if owner_id else [8412527198]
 
 
 def backup_chat() -> int:
@@ -125,15 +126,24 @@ def db_is_empty() -> bool:
 
 # ---------------------------------------------------------------- выгрузка
 async def save(bot: Bot, note: str = "") -> bool:
+    global _last_saved_rows
     targets = backup_chats()
     if not targets:
         return False
+    cur_rows = _rows(Path(config.DB_PATH))
+    if cur_rows == 0 or (_last_saved_rows >= 50 and cur_rows < _last_saved_rows * 0.4):
+        log.warning("бэкап пропущен: подозрительно мало записей (%d vs %d), старый бэкап не затираем", cur_rows, _last_saved_rows)
+        return False
+
     blob = await asyncio.to_thread(_snapshot)
     if not blob:
         return False
+    _last_saved_rows = max(_last_saved_rows, cur_rows)
     from datetime import datetime, timezone, timedelta
     msk_tz = timezone(timedelta(hours=3))
-    stamp = datetime.now(msk_tz).strftime("%d.%m.%Y %H:%M")
+    now_dt = datetime.now(msk_tz)
+    day_key = now_dt.strftime("%Y-%m-%d")
+    stamp = now_dt.strftime("%d.%m.%Y %H:%M")
     size_kb = len(blob) / 1024
     size_str = f"{size_kb:.1f} КБ" if size_kb < 1024 else f"{size_kb / 1024:.2f} МБ"
 
@@ -143,14 +153,14 @@ async def save(bot: Bot, note: str = "") -> bool:
         f"🕒 Дата снимка: <b>{stamp}</b>\n"
         f"📦 Размер архива: <b>{size_str}</b> (сжатие gzip)\n"
         f"🚀 Хранилище: <b>Неограниченно</b> (до 2 ГБ в Telegram)\n\n"
-        f"📌 <i>Это сообщение закреплено. Бот автоматически восстановит все балансы, ранги, инвентарь и рейды при перезапуске хостинга.</i>\n"
+        f"📌 <i>Сообщение закреплено. За прошлые дни остаётся по 1 снимку в истории, чтобы можно было откатить любой день.</i>\n"
         f"{TAG}"
     )
     delivered = 0
     for chat in targets:
         try:
-            # Удаляем предыдущий файл бэкапа, чтобы не засорять ЛС владельца десятками копий
-            old_mid = _last_backup_msgs.get(chat)
+            # Заменяем предыдущую копию ТОЛЬКО за текущие сутки, чтобы за каждый прошлый день оставался архив
+            old_mid = _last_backup_msgs.get((chat, day_key))
             if old_mid:
                 try:
                     await bot.delete_message(chat, old_mid)
@@ -164,9 +174,8 @@ async def save(bot: Bot, note: str = "") -> bool:
                 parse_mode="HTML",
                 disable_notification=True)
             delivered += 1
-            _last_backup_msgs[chat] = msg.message_id
+            _last_backup_msgs[(chat, day_key)] = msg.message_id
             try:
-                await bot.unpin_all_chat_messages(chat)
                 await bot.pin_chat_message(chat, msg.message_id, disable_notification=True)
             except Exception:
                 pass
@@ -189,7 +198,7 @@ async def restore_if_needed(bot: Bot) -> bool:
     primary = backup_chat()
     if primary:
         chat_candidates.append(primary)
-    for alt in (getattr(config, "DEFAULT_OWNER", 8036974481), 8036974481):
+    for alt in (getattr(config, "DEFAULT_OWNER", 8412527198), 8412527198):
         if alt and alt not in chat_candidates:
             chat_candidates.append(alt)
 

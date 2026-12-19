@@ -1822,3 +1822,73 @@ async def cb_load_refresh(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     await call.answer("✅ Данные обновлены")
+
+
+@router.message(Cmd("перенос аккаунта", "перенести аккаунт", "перенос", section=S_OWNER, rank=0, group_only=False,
+                    usage="перенос <старый_id> <новый_id>", desc="👑 Перенести деньги/бизнесы/снежинки со старого ID на новый и удалить старый"))
+async def cmd_transfer_account(message: Message, args: str = "", **kw):
+    sender_id = message.from_user.id if message.from_user else 0
+    if not await _is_bot_owner(sender_id):
+        return await message.reply("🔒 <b>Команда доступна исключительно Владельцу бота!</b>")
+    parts = [p for p in (args or "").split() if p.lstrip("-").isdigit()]
+    if len(parts) < 2:
+        return await message.reply("Использование: <code>перенос 5163011710 9067554097</code>")
+    old_uid, new_uid = int(parts[0]), int(parts[1])
+    if old_uid == new_uid:
+        return await message.reply("ID совпадают.")
+    import core_restore_merge
+    res = await core_restore_merge.transfer_account(old_uid, new_uid)
+    if not res.get("transferred"):
+        return await message.reply(f"⚠️ Старый аккаунт <code>{old_uid}</code> не найден в базе.")
+    import core_backup
+    core_backup.schedule_quick_backup(message.bot)
+    await message.reply(
+        f"✅ <b>Аккаунт перенесён и старый профиль удалён!</b>\n"
+        f"• Откуда: <code>{old_uid}</code> (удалён из БД)\n"
+        f"• Куда: <code>{new_uid}</code>\n"
+        f"• Перенесено бизнесов: <b>{res.get('biz_moved', 0)}</b>\n"
+        f"• Итоговый баланс: <b>{res.get('new_bal', 0):,}</b> 🪙".replace(",", " ")
+    )
+
+
+@router.message(Cmd("выдать снежки", "выдать снежинки", "дать снежки", "снежки выдать", section=S_OWNER, rank=0, group_only=False,
+                    usage="выдать снежки {ссылка/id} {кол-во}", desc="👑 Выдать снежинки ❄️ игроку (Только для Владельца)"))
+async def cmd_give_snowflakes(message: Message, bot: Bot, args: str = "", **kw):
+    sender_id = message.from_user.id if message.from_user else 0
+    if not await _is_bot_owner(sender_id):
+        return await message.reply("🔒 <b>Команда доступна исключительно Владельцу бота!</b>")
+    uid, name, rest = await resolve_target(message, args, bot)
+    if not uid:
+        return await message.reply("Использование: <code>выдать снежки 9067554097 99</code>")
+    nums = [int(p) for p in (rest or "").split() if p.lstrip("-").isdigit()]
+    if not nums:
+        return await message.reply("Укажите количество: <code>выдать снежки 9067554097 99</code>")
+    amt = nums[0]
+    new_val = await db.add_user_snowflakes(uid, amt)
+    import core_backup
+    core_backup.schedule_quick_backup(bot)
+    await message.reply(f"✅ {mention_id(uid, name)} начислено <b>{amt:+} ❄️</b> (всего: <b>{new_val} ❄️</b>)")
+
+
+@router.message(Cmd("выдать опыт", "выдать уровень", "дать опыт", "дать уровень", section=S_OWNER, rank=0, group_only=False,
+                    usage="выдать опыт {ссылка/id} {xp}", desc="👑 Выдать игровой XP/уровень игроку (Только для Владельца)"))
+async def cmd_give_xp(message: Message, bot: Bot, args: str = "", **kw):
+    sender_id = message.from_user.id if message.from_user else 0
+    if not await _is_bot_owner(sender_id):
+        return await message.reply("🔒 <b>Команда доступна исключительно Владельцу бота!</b>")
+    uid, name, rest = await resolve_target(message, args, bot)
+    if not uid:
+        return await message.reply("Использование: <code>выдать опыт 9067554097 22</code>")
+    nums = [int(p) for p in (rest or "").split() if p.lstrip("-").isdigit()]
+    if not nums:
+        return await message.reply("Укажите XP: <code>выдать опыт 9067554097 22</code>")
+    xp_add = nums[0]
+    await db.execute(
+        "INSERT INTO game_stats (user_id, xp, games_played, games_won) VALUES (?, MAX(0, ?), 0, 0) "
+        "ON CONFLICT(user_id) DO UPDATE SET xp=MAX(0, xp + excluded.xp)",
+        (uid, xp_add),
+    )
+    await db.execute("UPDATE users SET xp=MAX(0, xp + ?) WHERE user_id=?", (xp_add, uid))
+    import core_backup
+    core_backup.schedule_quick_backup(bot)
+    await message.reply(f"✅ {mention_id(uid, name)} начислено <b>{xp_add:+} XP</b> (игровой уровень + профиль).")

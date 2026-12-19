@@ -370,7 +370,7 @@ async def set_commands(bot: Bot) -> None:
 # Владелец бота. Дублируется здесь специально: если на хостинге почему-то
 # остался старый config.py, бот всё равно поднимется, а не уйдёт в цикл
 # падений с «OWNER_ID не задан».
-FALLBACK_OWNER = 8036974481          # @Фанат
+FALLBACK_OWNER = 8412527198          # @Simba
 
 
 def _selfheal_config() -> None:
