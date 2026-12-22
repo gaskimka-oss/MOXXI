@@ -612,8 +612,8 @@ async def cmd_broadcast_updates(message: Message, bot: Bot, args: str = "", **kw
 # ---------------- ХРАНИЛИЩЕ И РЕЗЕРВНЫЕ КОПИИ ----------------
 # Файл базы — личные данные участников. Доступ только у владельца бота.
 async def _owner_only(message: Message) -> bool:
-    from config import OWNER_ID
-    if message.from_user and message.from_user.id == OWNER_ID:
+    import config
+    if message.from_user and config.is_bot_owner(message.from_user.id):
         return True
     await message.reply(
         "🔒 Эта команда только для владельца бота.\n"

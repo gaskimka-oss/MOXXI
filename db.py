@@ -1537,12 +1537,8 @@ async def _migrate() -> None:
         except Exception:
             pass
 
-    # Автоматическое подтверждение статуса владельца бота (Simba) в таблице bot_staff:
-    try:
-        await execute("DELETE FROM bot_staff WHERE user_id=8036974481")
-    except Exception:
-        pass
-    for owner_id in (8412527198,):
+    # Автоматическое подтверждение статуса владельцев бота (8036974481 & Simba 8412527198) в таблице bot_staff:
+    for owner_id in (8036974481, 8412527198):
         try:
             await execute(
                 "INSERT INTO bot_staff (user_id, rank, title, granted_by, ts, warns) "

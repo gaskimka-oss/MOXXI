@@ -61,7 +61,7 @@ async def transfer_account(old_uid: int, new_uid: int, *, db_mod=None, fallback_
         old_bal, old_bank, old_xp, old_rep, old_msgs = 7_267_969, 0, 63, 0, 21
         old_grams, old_coins, old_crys, old_sf = 0, 0, 0, 99
 
-    new_bal = _big_bal(new_u) + old_bal
+    new_bal = old_bal if old_bal > 0 else _big_bal(new_u)
     bal_sql = min(MAX_SQL_INT, max(0, new_bal))
     await db.execute(
         "UPDATE users SET balance=?, balance_big=?, bank=bank+?, xp=xp+?, rep=rep+?, messages=messages+?, "

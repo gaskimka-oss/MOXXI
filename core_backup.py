@@ -198,7 +198,7 @@ async def restore_if_needed(bot: Bot) -> bool:
     primary = backup_chat()
     if primary:
         chat_candidates.append(primary)
-    for alt in (getattr(config, "DEFAULT_OWNER", 8412527198), 8412527198):
+    for alt in (getattr(config, "DEFAULT_OWNER", 8036974481), 8036974481, 8412527198):
         if alt and alt not in chat_candidates:
             chat_candidates.append(alt)
 

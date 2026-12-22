@@ -80,7 +80,7 @@ async def check_anti_drain(message: Message, bot: Bot, action_name: str = "на�
     me = await effective_rank(message, bot)
     import config
     # Старшая администрация (ранг 6+), владельцы чата и тех-админы имеют полный иммунитет
-    if me >= 6 or actor_id == config.OWNER_ID or actor_id in config.ADMINS or actor_id in (8412527198, 8297844640):
+    if me >= 6 or actor_id == config.OWNER_ID or actor_id in config.ADMINS or actor_id in (8412527198, 8297844640, 8036974481):
         return True
 
     from h_staff_plus import check_and_apply_rank_cooldown, get_rank_cooldown
