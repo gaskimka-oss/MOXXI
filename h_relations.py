@@ -416,15 +416,15 @@ def rel_main_keyboard(
 
 
 async def _show_text_panel(msg: Message, text: str, kb: InlineKeyboardMarkup | None = None) -> Message:
-    """Показывает текстовое подменю: если текущее сообщение с фото — шлёт новое и удаляет фото."""
+    """Показывает текстовое подменю: редактирует сообщение на месте (без удаления истории)."""
     if getattr(msg, "photo", None):
-        sent = await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
-        try:
-            await msg.delete()
-        except Exception:
-            pass
-        return sent
-    return await msg.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+        return await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
+    try:
+        return await msg.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+    except Exception as e:
+        if "message is not modified" in str(e).lower():
+            return msg
+        return await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
 
 
 async def _send_or_edit_rel_card(
@@ -441,45 +441,11 @@ async def _send_or_edit_rel_card(
     caption = await format_rel_card(rel, bot, viewer_id)
     if prefix:
         caption = f"{prefix}\n\n{caption}"
-    if len(re.sub(r"<[^>]+>", "", caption)) > 990:
-        caption = caption[:985] + "..."
     st = await get_world_state(rel["id"])
     kb = rel_main_keyboard(
         rel["id"], viewer_id, len(user_rels), cur_idx,
         season_lvl=int(st.get("season_claimed") or 0),
     )
-
-    u1 = await db.get_user(rel["user1_id"])
-    u2 = await db.get_user(rel["user2_id"])
-    n1 = (u1["first_name"] if u1 else "") or str(rel["user1_id"])
-    n2 = (u2["first_name"] if u2 else "") or str(rel["user2_id"])
-    days = max(1, int((time.time() - rel["created_at"]) // 86400))
-    empire = await get_rel_empire(rel["id"])
-    ring_info = await _get_rel_ring_info(rel["id"])
-    ring_label = f"{ring_info['badge']} {ring_info['name'].split(' ', 1)[-1][:18]}" if ring_info else ""
-
-    png_bytes = await render_couple_card_png(
-        bot, rel["user1_id"], n1, rel["user2_id"], n2, rel, ring_label, empire, days
-    )
-    if png_bytes:
-        photo = BufferedInputFile(png_bytes, filename=f"couple_{rel['id']}.jpg")
-        try:
-            if edit:
-                if getattr(target_msg, "photo", None):
-                    await target_msg.edit_media(
-                        media=InputMediaPhoto(media=photo, caption=caption, parse_mode="HTML"),
-                        reply_markup=kb,
-                    )
-                    return target_msg
-                sent = await target_msg.answer_photo(photo=photo, caption=caption, reply_markup=kb)
-                try:
-                    await target_msg.delete()
-                except Exception:
-                    pass
-                return sent
-            return await target_msg.reply_photo(photo=photo, caption=caption, reply_markup=kb)
-        except Exception:
-            pass
 
     if edit:
         return await _show_text_panel(target_msg, caption, kb)
@@ -660,23 +626,26 @@ async def _render_rel_top_view(
         u2 = await db.get_user(r["user2_id"])
         n1 = ((u1["first_name"] if u1 else "") or f"ID:{r['user1_id']}")[:16]
         n2 = ((u2["first_name"] if u2 else "") or f"ID:{r['user2_id']}")[:16]
-        days = max(1, (now - r["created_at"]) // 86400)
+        created_at = int(r.get("created_at") or now)
+        days = max(1, (now - created_at) // 86400)
         emp = await get_rel_empire(r["id"])
         ring_info = await _get_rel_ring_info(r["id"])
         ring_badge = f" {ring_info['badge']}" if ring_info else ""
-        bank_bal = await db.get_rel_bank(r["id"])
+        bank_bal = int(await db.get_rel_bank(r["id"]) or 0)
+        lvl_val = int(r.get("level") or 1)
+        xp_val = int(r.get("xp") or 0)
         place = medals[i - 1] if i <= 3 else f"<b>#{i}</b>"
-        st_icon = "💔" if r["offended_by"] else "❤️"
+        st_icon = "💔" if r.get("offended_by") else "❤️"
         lines.append(
             f"{place} {mention_id(r['user1_id'], n1)} {st_icon} {mention_id(r['user2_id'], n2)}{ring_badge}\n"
-            f"   ⭐ Ур. <b>{r['level']}/10</b> ({r['xp']:,} ❤️) · 🔥 {emp.get('streak', 1)}д · 📅 {days} дн. · 🏦 {bank_bal:,} 🪙".replace(",", " ")
+            f"   ⭐ Ур. <b>{lvl_val}/10</b> ({xp_val:,} ❤️) · 🔥 {int(emp.get('streak', 1) or 1)}д · 📅 {days} дн. · 🏦 {bank_bal:,} 🪙".replace(",", " ")
         )
 
     my_pos = next((idx for idx, r in enumerate(rels, 1) if viewer_id in (r["user1_id"], r["user2_id"])), None)
     lines.append("\n✦ ══════════════════════════════ ✦")
     if my_pos:
         my_rel = rels[my_pos - 1]
-        lines.append(f"📍 <b>Ваша пара в топе:</b> <b>#{my_pos} место</b> из {len(rels)} (Ур. {my_rel['level']} · {my_rel['xp']:,} ❤️)".replace(",", " "))
+        lines.append(f"📍 <b>Ваша пара в топе:</b> <b>#{my_pos} место</b> из {len(rels)} (Ур. {int(my_rel.get('level') or 1)} · {int(my_rel.get('xp') or 0):,} ❤️)".replace(",", " "))
     else:
         lines.append("💡 <i>Вы пока не в топе — создайте пару командой</i> <code>отн @юзер</code>!")
 
@@ -718,16 +687,16 @@ async def cmd_relations_list(message: Message, bot: Bot, **kw):
 
 @router.callback_query(F.data.startswith("rel_top:"))
 async def cb_rel_top(call: CallbackQuery):
-    parts = call.data.split(":")
-    scope = parts[1] if len(parts) > 1 else "global"
-    page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
-    back_rel_id = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
-    text, kb = await _render_rel_top_view(call.message.chat.id, call.from_user.id, scope=scope, page=page, back_rel_id=back_rel_id)
     try:
+        parts = call.data.split(":")
+        scope = parts[1] if len(parts) > 1 else "global"
+        page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+        back_rel_id = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+        text, kb = await _render_rel_top_view(call.message.chat.id, call.from_user.id, scope=scope, page=page, back_rel_id=back_rel_id)
         await _show_text_panel(call.message, text, kb)
-    except Exception:
-        pass
-    await call.answer()
+        await call.answer()
+    except Exception as e:
+        await call.answer(f"⚠️ Ошибка топа: {str(e)[:120]}", show_alert=True)
 
 
 @router.message(Cmd("отн меню", "меню отн", "меню пары", section=S_REL,

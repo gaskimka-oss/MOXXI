@@ -70,12 +70,13 @@ def _back_kb(rel_id: int) -> InlineKeyboardMarkup:
 async def _show_panel(msg: Message, text: str, kb: InlineKeyboardMarkup | None = None) -> None:
     if getattr(msg, "photo", None):
         await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
-        try:
-            await msg.delete()
-        except Exception:
-            pass
         return
-    await msg.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+    try:
+        await msg.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+    except Exception as e:
+        if "message is not modified" in str(e).lower():
+            return
+        await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
 
 
 async def _active_rel(user_id: int) -> dict | None:
@@ -888,15 +889,16 @@ async def render_sparks_panel(rel_id: int, rel_lvl: int, chat_id: int = 0) -> tu
 
 async def render_chat_pairs_panel(chat_id: int, back_rel_id: int = 0) -> tuple[str, InlineKeyboardMarkup]:
     await ensure_rel_world_tables()
-    rows = await db.fetchall(
-        "SELECT DISTINCT r.* FROM relationships r "
-        "LEFT JOIN rel_world_state w ON w.rel_id = r.id "
-        "LEFT JOIN chat_members m1 ON m1.chat_id = ? AND m1.user_id = r.user1_id AND m1.is_member = 1 "
-        "LEFT JOIN chat_members m2 ON m2.chat_id = ? AND m2.user_id = r.user2_id AND m2.is_member = 1 "
-        "WHERE w.chat_id = ? OR (m1.user_id IS NOT NULL AND m2.user_id IS NOT NULL) "
-        "ORDER BY r.level DESC, r.xp DESC LIMIT 20",
-        (chat_id, chat_id, chat_id),
+    all_rels = await db.fetchall("SELECT * FROM relationships ORDER BY level DESC, xp DESC, id ASC")
+    rows_m = await db.fetchall(
+        "SELECT user_id FROM chat_members WHERE chat_id=? AND is_member=1 "
+        "UNION SELECT user_id FROM chat_stats WHERE chat_id=?",
+        (chat_id, chat_id),
     )
+    members = {int(r["user_id"]) for r in rows_m}
+    w_rows = await db.fetchall("SELECT rel_id FROM rel_world_state WHERE chat_id=?", (chat_id,))
+    w_ids = {int(r["rel_id"]) for r in w_rows}
+    rows = [r for r in all_rels if r["id"] in w_ids or r["user1_id"] in members or r["user2_id"] in members][:20]
     if not rows:
         text = "👩‍❤️‍👨 <b>Пары беседы</b>\n\nВ этой беседе пока нет зарегистрированных пар. Позовите человека: <code>отн запрос @ник</code>!"
     else:
@@ -957,6 +959,16 @@ def render_help_panel(back_rel_id: int = 0) -> tuple[str, InlineKeyboardMarkup]:
 
 @world_router.callback_query(F.data.startswith("rel_w:"))
 async def cb_rel_world(call: CallbackQuery, bot: Bot):
+    try:
+        await _cb_rel_world_inner(call, bot)
+    except Exception as e:
+        try:
+            await call.answer(f"⚠️ Ошибка: {str(e)[:120]}", show_alert=True)
+        except Exception:
+            pass
+
+
+async def _cb_rel_world_inner(call: CallbackQuery, bot: Bot):
     parts = call.data.split(":")
     act = parts[1]
     uid = call.from_user.id
