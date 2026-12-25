@@ -34,6 +34,33 @@ async def schedule(chat_id: int, username: str, kind: str, reason: str,
         (chat_id, username.lstrip("@"), kind, reason, seconds, by_id, int(time.time())))
 
 
+async def cancel(chat_id: int, username: str, kind: str | None = None) -> int:
+    """Снимает отложенное наказание (чёрный список по @username)."""
+    clean_u = (username or "").strip().lstrip("@")
+    if not clean_u:
+        return 0
+    if kind:
+        cur = await db.execute(
+            "DELETE FROM pending_punishments WHERE chat_id=? AND lower(username)=lower(?) AND kind=?",
+            (chat_id, clean_u, kind))
+    else:
+        cur = await db.execute(
+            "DELETE FROM pending_punishments WHERE chat_id=? AND lower(username)=lower(?)",
+            (chat_id, clean_u))
+    return int(cur.rowcount or 0)
+
+
+async def list_pending(chat_id: int, kind: str | None = None) -> list[dict]:
+    """Возвращает список отложенных наказаний по @username."""
+    if kind:
+        return await db.fetchall(
+            "SELECT * FROM pending_punishments WHERE chat_id=? AND kind=? ORDER BY ts DESC LIMIT 20",
+            (chat_id, kind))
+    return await db.fetchall(
+        "SELECT * FROM pending_punishments WHERE chat_id=? ORDER BY ts DESC LIMIT 20",
+        (chat_id,))
+
+
 async def apply_for_user(bot: Bot, chat_id: int, user: User) -> int:
     """Применяет ожидающие наказания, когда username наконец связан с ID."""
     if not user.username or user.is_bot:

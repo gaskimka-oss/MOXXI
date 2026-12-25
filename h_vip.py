@@ -74,6 +74,9 @@ def shop_hub_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="📖 Подробное сравнение VIP и VIP+", callback_data="shop_compare"),
         ],
         [
+            InlineKeyboardButton(text="🔒 Политика данных и Оферта (152-ФЗ)", callback_data="shop_privacy"),
+        ],
+        [
             InlineKeyboardButton(text="❌ Закрыть", callback_data="vip_close")
         ]
     ])
@@ -522,7 +525,8 @@ async def cb_buy_rub(call: CallbackQuery, bot: Bot):
             InlineKeyboardButton(text="🔄 Проверить оплату", callback_data=f"check_yoo:{payment_id}")
         ],
         [
-            InlineKeyboardButton(text="⬅️ Назад в магазин", callback_data="shop_tab:rub")
+            InlineKeyboardButton(text="🔒 Политика данных и Оферта", callback_data="shop_privacy"),
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="shop_tab:rub"),
         ]
     ])
 
@@ -532,9 +536,30 @@ async def cb_buy_rub(call: CallbackQuery, bot: Bot):
         f"📦 <b>Товар:</b> {prod['title']}\n"
         f"💵 <b>Сумма к оплате:</b> <b>{prod['price_rub']:.2f} ₽</b>\n\n"
         f"💳 <b>Способы оплаты:</b> СБП (без комиссии), Карты РФ, Mir Pay, Т-Банк, Сбер.\n\n"
-        f"👉 <i>Нажмите кнопку ниже, чтобы перейти на защищенную страницу оплаты ЮKassa. После оплаты статус/монеты начислятся автоматически в течение 10 секунд!</i>"
+        f"👉 <i>Нажмите кнопку ниже для перехода на защищённую страницу ЮKassa.</i>\n"
+        f"🔒 <i>Бот не собирает и не хранит ваши ФИО, телефон, почту и карты — "
+        f"платёж обрабатывает ООО НКО «ЮМани» (РФ). Переходя к оплате, вы соглашаетесь с условиями оферты.</i>"
     )
     await call.message.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+    await call.answer()
+
+
+@router.callback_query(F.data == "shop_privacy")
+async def cb_shop_privacy(call: CallbackQuery):
+    txt = (
+        "🔒 <b>ПОЛИТИКА ДАННЫХ И ОФЕРТА (152-ФЗ)</b>\n"
+        "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+        "• <b>Никаких персональных анкет:</b> бот MOXXI <b>не запрашивает и не сохраняет</b> ваши ФИО, номер телефона, email, адрес или реквизиты банковских карт.\n"
+        "• <b>Платёжный оператор в РФ:</b> все расчёты в рублях проходят на защищённой стороне российской платёжной системы <b>ЮKassa</b> (ООО НКО «ЮМани», серверы на территории РФ), а в звёздах — через <b>Telegram Stars</b>.\n"
+        "• <b>Обезличивание в боте:</b> после автоматической выдачи привилегии привязка пользователя к платёжной записи в локальной базе бота стирается, а просроченные счета удаляются.\n"
+        "• <b>Конфиденциальность:</b> информация о ваших покупках не публикуется в общих беседах.\n\n"
+        "<i>Цифровые игровые привилегии и валюта зачисляются мгновенно после подтверждения оплаты.</i>"
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅️ Назад в магазин", callback_data="buy_vip_menu")],
+        [InlineKeyboardButton(text="❌ Закрыть", callback_data="vip_close")],
+    ])
+    await call.message.edit_text(txt, reply_markup=kb, disable_web_page_preview=True)
     await call.answer()
 
 

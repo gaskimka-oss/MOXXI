@@ -97,6 +97,15 @@ async def cmd_rob(message: Message, bot: Bot, args: str = "", **kw):
             f"{mention_id(uid, name)} спрятал свой мешок!\n"
             f"Украсть ничего не получится ещё <b>{hms(hide_left)}</b> 🔒")
 
+    # Проверка общего щита пары
+    from core_rel_card import get_user_rel_shield_left
+    rel_shield = await get_user_rel_shield_left(uid)
+    if rel_shield > 0:
+        return await message.reply(
+            f"🛡️💞 <b>Защита Парной Империи!</b>\n\n"
+            f"У {mention_id(uid, name)} активен общий щит пары!\n"
+            f"Ограбить не получится ещё <b>{hms(rel_shield)}</b> 🔒")
+
     if u_robber["balance"] < 50:
         return await message.reply(f"У вас слишком мало средств ({money(u_robber['balance'])}). Нужно минимум {money(50)} на случай штрафа.")
 

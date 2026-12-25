@@ -7,13 +7,15 @@ import random
 import re
 import time
 from dataclasses import dataclass, replace
+from pathlib import Path
 from secrets import token_urlsafe
 from typing import Optional
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import (CallbackQuery, InlineKeyboardButton,
-                           InlineKeyboardMarkup, LabeledPrice, Message)
+from aiogram.types import (CallbackQuery, FSInputFile, InlineKeyboardButton,
+                           InlineKeyboardMarkup, InputMediaPhoto, LabeledPrice,
+                           Message)
 
 import config
 import db
@@ -28,14 +30,30 @@ router = Router(name="winter_event")
 # Временные метки (Europe/Moscow, UTC+3)
 # 1 декабря 2026, 00:00:00 MSK
 WINTER_START_TS = 1796072400
-# 1 января 2027, 00:00:00 MSK
-WINTER_END_TS   = 1798750800
+# 2 января 2027, 00:00:00 MSK
+WINTER_END_TS   = 1798837200
+
+# Кулдаун на украшение/полив ёлки (3 часа)
+TREE_DECORATE_CD = 3 * 3600
 
 # Тестовый режим для владельца бота (Гасима)
 _winter_test_mode: bool = True
 
 # Кулдаун на броски снежками (user_id -> timestamp)
 _snowball_cooldowns: dict[int, float] = {}
+
+
+async def _init_tree_decor_table() -> None:
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS tree_decorations (
+            chat_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            last_ts INTEGER NOT NULL DEFAULT 0,
+            total_count INTEGER NOT NULL DEFAULT 0,
+            last_name TEXT DEFAULT '',
+            PRIMARY KEY (chat_id, user_id)
+        )
+    """)
 
 
 def is_winter_active() -> bool:
@@ -56,16 +74,45 @@ def time_until_str(target_ts: int) -> str:
     return f"{days} дн. {hours} ч. {minutes} мин."
 
 
-def _get_tree_art(level: int) -> str:
-    """Генерирует визуальный рисунок ёлки в зависимости от уровня."""
-    arts = {
-        1: "     ⭐\n    / ❄️ \\\n   /  🎄  \\\n     |||",
-        2: "     ⭐\n    / ❄️ \\\n   / 🔔 🎁 \\\n  /  🎄✨  \\\n     |||",
-        3: "     🌟\n    / ❄️ 🔔 \\\n   / 🎁 🎄 ❄️ \\\n  / ✨ 🎀 💎 \\\n     |||",
-        4: "     🌟\n    / ❄️ 🎀 \\\n   / 🎁 🎄 🔔 \\\n  / 💎 ✨ ❄️ 🎁 \\\n / 🌟 🎀 🎄 💎 \\\n     |||",
-        5: "     ✨🌟✨\n    /  ❄️ 🎀  \\\n   / 🎁 🎄 🔔 \\\n  / 💎 ✨ ❄️ 🎁 \\\n / 🌟 🎀 🎄 💎 🔔 \\\n/ ❄️ 🎁 ✨ 🎄 🎀 💎 \\\n       |||",
+_TREE_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+_TREE_PHOTO_FILE_IDS: dict[int, str] = {}
+
+
+def _tree_stage_num(level: int) -> int:
+    lvl = max(1, min(10, int(level or 1)))
+    if lvl <= 3:
+        return 1
+    if lvl <= 7:
+        return 2
+    return 3
+
+
+def _get_tree_photo_input(level: int) -> FSInputFile | str | None:
+    stage = _tree_stage_num(level)
+    cached = _TREE_PHOTO_FILE_IDS.get(stage)
+    if cached:
+        return cached
+    p = _TREE_ASSETS_DIR / f"tree_stage_{stage}.jpg"
+    if p.exists():
+        return FSInputFile(p)
+    return None
+
+
+def _get_tree_stage_name(level: int) -> str:
+    """Название стадии роста новогодней ёлки (1..10)."""
+    stages = {
+        1: "🌱 Лесная Малышка",
+        2: "❄️ Снежный Росток",
+        3: "🔔 Звонкая Ель",
+        4: "🎀 Нарядная Красавица",
+        5: "✨ Сияющая Ёлка",
+        6: "💎 Кристальная Ель",
+        7: "🕯 Магическая Пирамида",
+        8: "🛷 Ель Северного Сияния",
+        9: "👑 Королевская Царь-Ёлка",
+        10: "🏆 ЛЕГЕНДАРНАЯ ЁЛКА 2027",
     }
-    return arts.get(min(level, 5), arts[5])
+    return stages.get(max(1, min(10, level)), "🎄 Новогодняя Ёлка")
 
 
 def _render_progress_bar(current: int, total: int, length: int = 10) -> str:
@@ -108,8 +155,10 @@ async def cmd_winter_test_off(message: Message, **kw):
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _tree_keyboard(quests: list[dict]) -> InlineKeyboardMarkup:
-    buttons = []
-    # Кнопки скипа для незавершенных квестов
+    buttons = [
+        [InlineKeyboardButton(text="✨ Нарядить ёлку (+❄️ и 🪙)", callback_data="tree_decorate")]
+    ]
+    # Кнопки скипа для активных (незавершенных) квестов
     for q in quests:
         if not q.get("completed"):
             qid = q["quest_id"]
@@ -126,14 +175,28 @@ def _tree_keyboard(quests: list[dict]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineKeyboardMarkup]:
+async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineKeyboardMarkup, int]:
+    await _init_tree_decor_table()
     tree_info = await db.get_chat_tree_info(chat_id)
     tree_lvl = tree_info["tree_level"]
     flakes = tree_info["snowflakes"]
     rank, _ = await db.get_winter_chat_rank(chat_id)
     quests = await db.init_chat_quests_if_empty(chat_id)
-    art = _get_tree_art(tree_lvl)
+    stage_name = _get_tree_stage_name(tree_lvl)
     time_left = time_until_str(WINTER_END_TS)
+
+    last_decor = await db.fetchone(
+        "SELECT user_id, last_name, last_ts FROM tree_decorations WHERE chat_id=? ORDER BY last_ts DESC LIMIT 1",
+        (chat_id,)
+    )
+    decor_stats = await db.fetchone(
+        "SELECT COALESCE(SUM(total_count), 0) AS cnt FROM tree_decorations WHERE chat_id=?",
+        (chat_id,)
+    )
+    total_decors = int(decor_stats["cnt"] or 0) if decor_stats else 0
+    last_decor_line = ""
+    if last_decor and last_decor["last_name"]:
+        last_decor_line = f"✨ <b>Украшал(а):</b> {mention_id(last_decor['user_id'], html.escape(last_decor['last_name'][:24]))} <i>(всего: {total_decors})</i>\n"
 
     quest_lines = []
     for q in quests:
@@ -142,31 +205,87 @@ async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineK
         desc = q_meta["desc"] if q_meta else f"Задание #{qid}"
         stars = q_meta["stars"] if q_meta else 15
         reward = q_meta["reward_flakes"] if q_meta else 50
-        
+
         if q["completed"]:
-            quest_lines.append(f"  ✅ <s>{desc}</s> (+{reward} ❄️)")
+            quest_lines.append(f"  🔴 <b>{desc}</b> — <b>ЗАКРЫТО</b> (+{reward} ❄️)")
         else:
             bar = _render_progress_bar(q['progress'], q['goal'], length=6)
-            quest_lines.append(f"  ⏳ <b>{desc}</b>\n      [{bar}] <code>{q['progress']}/{q['goal']}</code> (+{reward} ❄️ | скип: {stars} ⭐️)")
+            quest_lines.append(f"  🟢 <b>{desc}</b>\n      [{bar}] <code>{q['progress']}/{q['goal']}</code> (+{reward} ❄️ | скип: {stars} ⭐️)")
 
-    tree_bar = _render_progress_bar(tree_lvl, 10, length=8)
+    tree_bar = _render_progress_bar(tree_lvl, 10, length=10)
+    tree_buff_pct = tree_lvl * 5
+    safe_title = html.escape((chat_title or "Беседа")[:40])
 
     text = (
-        f"🎄 <b>НОВОГОДНЯЯ ЁЛКА БЕСЕДЫ</b> 🎄\n"
-        f"«<b>{html.escape(chat_title)}</b>»\n"
+        f"🎄 <b>НОВОГОДНЯЯ ЁЛКА БЕСЕДЫ</b> «<b>{safe_title}</b>»\n"
+        f"🏷 <b>Стадия:</b> {stage_name}\n"
         f"✦ ══════════════════════════════ ✦\n"
-        f"<pre>{art}</pre>\n"
-        f"⭐ <b>Уровень ёлки:</b> {tree_lvl}/10 [{tree_bar}]\n"
-        f"❄️ <b>Снежинки беседы:</b> <b>{flakes:,} ❄️</b>\n"
-        f"🏆 <b>Место в Битве за Буст:</b> <b>#{rank}</b>\n"
-        f"⏳ <b>До финала:</b> <b>{time_left}</b> <i>(1 янв 00:00 МСК)</i>\n\n"
-        f"📜 <b>ЗАДАНИЯ ТЕКУЩЕГО КРУГА:</b>\n"
+        f"⭐ <b>Уровень:</b> {tree_lvl}/10 [{tree_bar}]\n"
+        f"❄️ <b>Снежинки:</b> <b>{flakes:,} ❄️</b> · ✨ <b>Бонус:</b> <b>+{tree_buff_pct}% к ❄️</b>\n"
+        f"{last_decor_line}"
+        f"🏆 <b>Битва за Буст:</b> <b>#{rank}</b>\n"
+        f"⏳ <b>До финала:</b> <b>{time_left}</b> <i>(2 янв 00:00 МСК)</i>\n\n"
+        f"📜 <b>ЗАДАНИЯ КРУГА</b> <i>(🟢 активны · 🔴 закрыты)</i>:\n"
         + "\n".join(quest_lines) + "\n\n"
-        f"🎁 <b>Награда за круг:</b> +250 ❄️ Снежинок и +1 Уровень Ёлки!\n"
-        f"✦ ══════════════════════════════ ✦\n"
-        f"⭐️ <i>Любой участник или админ может завершить задание мгновенно за Telegram Stars!</i>"
+        f"🎁 <b>Награда за круг:</b> +250 ❄️ и +1 Уровень Ёлки!\n"
+        f"💡 <i>Жми «✨ Нарядить ёлку» раз в 3 ч или пиши</i> <code>нарядить елку</code>"
     )
-    return text, _tree_keyboard(quests)
+    return text, _tree_keyboard(quests), tree_lvl
+
+
+async def _send_or_update_tree_msg(
+    target_msg: Message,
+    chat_id: int,
+    chat_title: str,
+    *,
+    edit: bool = False,
+    prefix: str = "",
+) -> Message | None:
+    caption, kb, tree_lvl = await _render_tree_card(chat_id, chat_title)
+    full_text = f"{prefix}\n\n{caption}" if prefix else caption
+    photo = _get_tree_photo_input(tree_lvl)
+    stage = _tree_stage_num(tree_lvl)
+
+    if photo is not None:
+        try:
+            if edit:
+                if getattr(target_msg, "photo", None):
+                    edited = await target_msg.edit_media(
+                        media=InputMediaPhoto(media=photo, caption=full_text, parse_mode="HTML"),
+                        reply_markup=kb,
+                    )
+                    if isinstance(edited, Message) and getattr(edited, "photo", None):
+                        _TREE_PHOTO_FILE_IDS[stage] = edited.photo[-1].file_id
+                    return edited if isinstance(edited, Message) else target_msg
+                sent = await target_msg.answer_photo(photo=photo, caption=full_text, reply_markup=kb)
+                if getattr(sent, "photo", None):
+                    _TREE_PHOTO_FILE_IDS[stage] = sent.photo[-1].file_id
+                try:
+                    await target_msg.delete()
+                except Exception:
+                    pass
+                return sent
+
+            sent = await target_msg.reply_photo(photo=photo, caption=full_text, reply_markup=kb)
+            if getattr(sent, "photo", None):
+                _TREE_PHOTO_FILE_IDS[stage] = sent.photo[-1].file_id
+            return sent
+        except TelegramAPIError as e:
+            if "message is not modified" in str(e).lower():
+                raise
+            # Сбрасываем кэш file_id если протух и пробуем fallback на текст
+            _TREE_PHOTO_FILE_IDS.pop(stage, None)
+
+    if edit:
+        if getattr(target_msg, "photo", None):
+            sent = await target_msg.answer(full_text, reply_markup=kb)
+            try:
+                await target_msg.delete()
+            except Exception:
+                pass
+            return sent
+        return await target_msg.edit_text(full_text, reply_markup=kb)
+    return await target_msg.reply(full_text, reply_markup=kb)
 
 
 @router.message(Cmd("елка", "ёлка", "tree", "нг елка", section=32,
@@ -199,8 +318,100 @@ async def cmd_tree(message: Message, **kw):
             f"🔔 <i>Собирайте активных участников в чат — 1 декабря начнется грандиозная битва!</i>"
         )
 
-    text, kb = await _render_tree_card(message.chat.id, message.chat.title or "Беседа")
-    await message.reply(text, reply_markup=kb)
+    await _send_or_update_tree_msg(message, message.chat.id, message.chat.title or "Беседа", edit=False)
+
+
+async def _decorate_tree_action(chat_id: int, uid: int, user_name: str) -> tuple[bool, str]:
+    """Украсить/полить ёлку беседы (раз в 3 часа). Возвращает (ok, сообщение)."""
+    await _init_tree_decor_table()
+    now = int(time.time())
+    row = await db.fetchone(
+        "SELECT last_ts, total_count FROM tree_decorations WHERE chat_id=? AND user_id=?",
+        (chat_id, uid)
+    )
+    last_ts = int(row["last_ts"] or 0) if row else 0
+    if now - last_ts < TREE_DECORATE_CD:
+        remain = TREE_DECORATE_CD - (now - last_ts)
+        h = remain // 3600
+        m = (remain % 3600) // 60
+        return False, f"⏳ Ты уже наряжал(а) ёлку! Следующий раз через {h} ч. {m} мин."
+
+    tree_info = await db.get_chat_tree_info(chat_id)
+    tree_lvl = tree_info["tree_level"]
+    lvl_mult = 1.0 + 0.05 * tree_lvl
+
+    base_chat_flakes = random.randint(6, 15)
+    golden_toy = random.random() < 0.15
+    if golden_toy:
+        base_chat_flakes += 25
+
+    chat_flakes = max(1, int(round(base_chat_flakes * lvl_mult)))
+    user_flakes_base = random.randint(3, 8)
+    s_buff = await get_user_buff_multiplier(uid, "snow_mult")
+    user_flakes = max(1, int(round(user_flakes_base * s_buff)))
+    coins_bonus = random.randint(2000, 6000)
+
+    await db.add_chat_snowflakes(chat_id, chat_flakes)
+    await db.add_user_snowflakes(uid, user_flakes)
+    await db.add_coins(uid, coins_bonus, "tree_decorate")
+    await db.execute(
+        "INSERT INTO tree_decorations (chat_id, user_id, last_ts, total_count, last_name) "
+        "VALUES (?, ?, ?, 1, ?) "
+        "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_ts=?, total_count=total_count+1, last_name=?",
+        (chat_id, uid, now, user_name[:64], now, user_name[:64])
+    )
+    try:
+        await db.advance_chat_quest(chat_id, "games", 1)
+    except Exception:
+        pass
+
+    toy_note = " 🌟 Выпала ЗОЛОТАЯ ИГРУШКА (+25 ❄️)!" if golden_toy else ""
+    msg = (
+        f"🎄 {user_name} нарядил(а) ёлку!{toy_note}\n"
+        f"❄️ Беседе: +{chat_flakes} ❄️ | Тебе: +{user_flakes} ❄️ и +{coins_bonus:,} 🪙".replace(",", " ")
+    )
+    return True, msg
+
+
+@router.message(Cmd("нарядить елку", "нарядить ёлку", "полить елку", "полить ёлку",
+                    "украсить елку", "украсить ёлку", section=32,
+                    usage="нарядить елку", desc="Полить и нарядить Новогоднюю Ёлку беседы (+❄️ и монеты)"))
+async def cmd_tree_decorate(message: Message, **kw):
+    if message.chat.type == "private":
+        return await message.reply("🎄 Нарядить ёлку можно только в беседе!")
+    if not await topic_ok(message):
+        return
+    if not is_winter_active():
+        return await message.reply("❄️ Сезон стартует 1 декабря в 00:00 по МСК!")
+    uid = message.from_user.id
+    uname = message.from_user.first_name or f"Игрок {uid}"
+    ok, info_text = await _decorate_tree_action(message.chat.id, uid, uname)
+    if not ok:
+        return await message.reply(info_text)
+    await _send_or_update_tree_msg(
+        message, message.chat.id, message.chat.title or "Беседа",
+        edit=False, prefix=f"✨ <b>{html.escape(info_text)}</b>"
+    )
+
+
+@router.callback_query(F.data == "tree_decorate")
+async def cb_tree_decorate(call: CallbackQuery):
+    if not is_winter_active():
+        return await call.answer("❄️ Сезон стартует 1 декабря в 00:00 по МСК!", show_alert=True)
+    if not call.message or call.message.chat.type == "private":
+        return await call.answer("Доступно только в беседе!", show_alert=True)
+    uid = call.from_user.id
+    uname = call.from_user.first_name or f"Игрок {uid}"
+    ok, info_text = await _decorate_tree_action(call.message.chat.id, uid, uname)
+    if not ok:
+        return await call.answer(info_text, show_alert=True)
+    try:
+        await _send_or_update_tree_msg(
+            call.message, call.message.chat.id, call.message.chat.title or "Беседа", edit=True
+        )
+    except Exception:
+        pass
+    await call.answer(info_text[:195], show_alert=True)
 
 
 @router.callback_query(F.data == "tree_refresh")
@@ -208,8 +419,9 @@ async def cb_tree_refresh(call: CallbackQuery):
     if not is_winter_active():
         return await call.answer("❄️ Сезон стартует 1 декабря в 00:00 по МСК!", show_alert=True)
     try:
-        text, kb = await _render_tree_card(call.message.chat.id, call.message.chat.title or "Беседа")
-        await call.message.edit_text(text, reply_markup=kb)
+        await _send_or_update_tree_msg(
+            call.message, call.message.chat.id, call.message.chat.title or "Беседа", edit=True
+        )
         await call.answer("✅ Ёлка обновлена!")
     except Exception:
         await call.answer("Ёлка уже актуальна!")
@@ -274,7 +486,7 @@ async def _render_top_card(chat_id: int) -> tuple[str, InlineKeyboardMarkup]:
         f"до <b>10 УРОВНЯ БУСТА</b> (Telegram Premium Boosts)!\n"
         f"💰 <i>Полная оплата бустов лично от создателя бота!</i>\n\n"
         f"⏳ <b>До финала:</b> <b>{time_left}</b>\n"
-        f"📅 <b>Стоп ивента:</b> 1 января 00:00 (по МСК)\n"
+        f"📅 <b>Стоп ивента:</b> 2 января 00:00 (по МСК)\n"
         f"✦ ══════════════════════════════ ✦\n"
         f"📊 <b>ТОП-10 БЕСЕД ПО СНЕЖИНКАМ:</b>\n"
         + "\n".join(rows) + "\n"
@@ -311,7 +523,14 @@ async def cb_winter_top(call: CallbackQuery):
         return await call.answer("❄️ Сезон стартует 1 декабря в 00:00 по МСК!", show_alert=True)
     try:
         text, kb = await _render_top_card(call.message.chat.id)
-        await call.message.edit_text(text, reply_markup=kb)
+        if getattr(call.message, "photo", None):
+            await call.message.answer(text, reply_markup=kb)
+            try:
+                await call.message.delete()
+            except Exception:
+                pass
+        else:
+            await call.message.edit_text(text, reply_markup=kb)
         await call.answer()
     except Exception:
         await call.answer("Топ уже актуален!")
@@ -650,19 +869,22 @@ CHANGELOG_TEXT = (
     "├ Лень делать квесты? Любой участник или админ может\n"
     "└ пропустить задание за официальные Telegram Stars в один клик!\n\n"
     "3️⃣ <b>Битва за Буст Telegram 10 LVL (<code>нг топ</code>):</b>\n"
-    "├ Топ-1 беседа по снежинкам к 1 января 00:00 (МСК) получит\n"
+    "├ Топ-1 беседа по снежинкам к 2 января 00:00 (МСК) получит\n"
     "└ <b>10 УРОВЕНЬ БУСТА TELEGRAM</b>, полностью оплаченный создателем бота!\n\n"
-    "4️⃣ <b>Новая реферальная система в ЛС (<code>реф</code>):</b>\n"
+    "4️⃣ <b>Обновлённая Ёлка (<code>елка</code>) и украшение (<code>нарядить елку</code>):</b>\n"
+    "├ Новая визуальная Ёлка 1–10 уровней со статусами заданий (🟢 активны / 🔴 закрыты)\n"
+    "└ Кнопка «✨ Нарядить ёлку» раз в 3 часа с шансом поймать Золотую Игрушку (+25 ❄️)!\n\n"
+    "5️⃣ <b>Новая реферальная система в ЛС (<code>реф</code>):</b>\n"
     "├ Личная реф-ссылка для каждого игрока\n"
     "├ +10 ❄️ Снежинок за каждого нового друга\n"
     "└ <b>+50,000 ГРАММ НА БАЛАНС за каждые 20 приглашенных друзей!</b>\n\n"
-    "5️⃣ <b>Бросок снежком (<code>снежок @юзер</code>):</b>\n"
+    "6️⃣ <b>Бросок снежком (<code>снежок @юзер</code>):</b>\n"
     "├ Бросайтесь снежками в беседе с шансом заморозить соперника\n"
     "└ Зарабатывайте дополнительные снежинки за меткие попадания!\n\n"
-    "6️⃣ <b>Защита экономики и ребаланс:</b>\n"
-    "├ Ограничение депозитов банка до 500кк и процентная ставка 1%\n"
-    "├ Полный ребаланс всех 40 бизнесов против гиперинфляции\n"
-    "└ Мультиязычность: выбор удобного языка на старте!\n\n"
+    "7️⃣ <b>Расширение экономики до 320 бизнесов:</b>\n"
+    "├ Добавлены 20 новых супер-предприятий (#301–#320): Новогодние и Космо-империи\n"
+    "├ Быстрая команда <code>следующий бизнес</code> для подбора лучшей покупки\n"
+    "└ Полный ребаланс, защита депозитов и мультиязычность!\n\n"
     "✦ ══════════════════════════════════════ ✦\n"
     "<i>Желаем приятной игры и победы вашей беседе в Битве за Буст! ❄️✨</i>"
 )

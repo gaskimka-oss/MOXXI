@@ -274,7 +274,8 @@ async def _do_action(message: Message, bot: Bot, args: str, action: str, **kw):
 
     # Проверка отношений и обиды
     rel_note = ""
-    rel = await db.get_relationship(message.from_user.id)
+    rels = await db.get_user_relationships(message.from_user.id)
+    rel = next((r for r in rels if uid in (r["user1_id"], r["user2_id"])), None)
     if rel and uid in (rel["user1_id"], rel["user2_id"]):
         if rel["offended_by"] == uid:
             return await message.reply(
@@ -287,6 +288,13 @@ async def _do_action(message: Message, bot: Bot, args: str, action: str, **kw):
             earned_xp = 3 if (vip_act and vip_lvl >= 2) else (2 if vip_act else 2)
             await db.add_rel_xp(rel["id"], earned_xp)
             rel_note = f"\n💖 <i>+{earned_xp} любви к отношениям пары!</i>"
+        try:
+            from core_rel_world import record_couple_rp
+            done_q = await record_couple_rp(rel["id"], message.from_user.id, action, message.chat.id)
+            for _qk, rew in done_q:
+                rel_note += f"\n🔥 <i>Задание пары выполнено! +{rew} Искр!</i>"
+        except Exception:
+            pass
 
     await db.execute(
         "INSERT INTO relations (user_id,target_id,kind,ts,count) VALUES (?,?,?,?,1) "

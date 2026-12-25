@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 from aiogram import Bot
-from aiogram.types import BufferedInputFile
+from aiogram.types import BufferedInputFile, InputMediaDocument
 
 import config
 
@@ -156,23 +156,49 @@ async def save(bot: Bot, note: str = "") -> bool:
         f"📌 <i>Сообщение закреплено. За прошлые дни остаётся по 1 снимку в истории, чтобы можно было откатить любой день.</i>\n"
         f"{TAG}"
     )
+    full_caption = caption + (f"\n{html.escape(note)}" if note else "")
+    day_prefix = now_dt.strftime("%d.%m.%Y")
     delivered = 0
     for chat in targets:
         try:
-            # Заменяем предыдущую копию ТОЛЬКО за текущие сутки, чтобы за каждый прошлый день оставался архив
-            old_mid = _last_backup_msgs.get((chat, day_key))
-            if old_mid:
+            edit_mid = _last_backup_msgs.get((chat, day_key))
+            if not edit_mid:
                 try:
-                    await bot.delete_message(chat, old_mid)
+                    cinfo = await bot.get_chat(chat)
+                    pm = getattr(cinfo, "pinned_message", None)
+                    pm_cap = (getattr(pm, "caption", None) or "") if pm else ""
+                    if pm and TAG in pm_cap and day_prefix in pm_cap:
+                        edit_mid = pm.message_id
+                        _last_backup_msgs[(chat, day_key)] = edit_mid
                 except Exception:
                     pass
 
-            clean_note = html.escape(note) if note else ""
+            if edit_mid:
+                try:
+                    await bot.edit_message_media(
+                        chat_id=chat,
+                        message_id=edit_mid,
+                        media=InputMediaDocument(
+                            media=BufferedInputFile(blob, filename=ARCHIVE_NAME),
+                            caption=full_caption,
+                            parse_mode="HTML",
+                        ),
+                    )
+                    delivered += 1
+                    continue
+                except Exception as e_edit:
+                    if "message is not modified" in str(e_edit).lower():
+                        delivered += 1
+                        continue
+                    _last_backup_msgs.pop((chat, day_key), None)
+
             msg = await bot.send_document(
-                chat, BufferedInputFile(blob, filename=ARCHIVE_NAME),
-                caption=caption + (f"\n{clean_note}" if clean_note else ""),
+                chat,
+                BufferedInputFile(blob, filename=ARCHIVE_NAME),
+                caption=full_caption,
                 parse_mode="HTML",
-                disable_notification=True)
+                disable_notification=True,
+            )
             delivered += 1
             _last_backup_msgs[(chat, day_key)] = msg.message_id
             try:

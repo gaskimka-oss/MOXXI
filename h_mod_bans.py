@@ -268,6 +268,76 @@ async def cmd_mute(message: Message, bot: Bot, args: str = "", **kw):
     modlog.schedule_autodelete(bot, sent)
 
 
+async def _try_unpunish_unknown(
+    message: Message, bot: Bot, args: str, kind: str
+) -> tuple[int | None, str, str, str | None]:
+    """Пытается обработать разбан/размут неизвестного по БД @username.
+
+    Возвращает `(uid, name, rest, reply_text)`:
+    - Если `uid` найден (например через get_chat) — возвращает `(uid, name, rest, None)`.
+    - Иначе возвращает `(None, '', '', reply_text)` с готовым ответом пользователю.
+    """
+    hint_kind = "unban" if kind == "ban" else "unmute"
+    m = re.search(r"@([^\s,;!?]+)", args or "")
+    if not m:
+        return None, "", "", usage_hint(hint_kind)
+
+    username = m.group(1)
+    rest = ((args or "")[:m.start()] + (args or "")[m.end():]).strip()
+    if not rest or len(rest) < 2 or rest.lower() in ("без причины", "причина", "-"):
+        return None, "", "", usage_hint(hint_kind)
+
+    # Попытка 1: вдруг Telegram API всё-таки отдаст профиль (публичный/кэшированный юзер)
+    try:
+        chat_obj = await bot.get_chat(f"@{username}")
+        if chat_obj and getattr(chat_obj, "id", 0) > 0:
+            name = chat_obj.username or getattr(chat_obj, "first_name", None) or username
+            return int(chat_obj.id), name, rest, None
+    except Exception:
+        pass
+
+    # Попытка 2: проверяем отложенные наказания / чёрный список по @username
+    import core_pending_punish as pending
+    removed = await pending.cancel(message.chat.id, username, kind)
+    if removed > 0:
+        actor_id = message.from_user.id if message.from_user else 0
+        actor_name = (message.from_user.first_name or "администратор") if message.from_user else "администратор"
+        await db.execute(
+            "INSERT INTO lift_log (chat_id, log_id, punish_id, target_id, target_name, "
+            "kind, reason, by_id, by_name, lifted_by, lifted_name, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (message.chat.id, 0, 0, 0, f"@{username}", kind, rest, 0, "",
+             actor_id, actor_name, int(time.time())))
+        if kind == "ban":
+            txt = (
+                f"✅ <b>Отложенный бан (чёрный список) снят</b>\n"
+                f"👤 @{html.escape(username)}\n"
+                f"📝 Причина снятия: {html.escape(rest)}\n"
+                f"👮 Администратор: {mention_id(actor_id, actor_name)}\n\n"
+                f"<i>Пользователь убран из списка ожидания и больше не будет забанен при входе.</i>"
+            )
+        else:
+            txt = (
+                f"🔊 <b>Отложенный мут снят</b>\n"
+                f"👤 @{html.escape(username)}\n"
+                f"📝 Причина снятия: {html.escape(rest)}\n"
+                f"👮 Модератор: {mention_id(actor_id, actor_name)}"
+            )
+        return None, "", "", txt
+
+    list_cmd = "банлист" if kind == "ban" else "мутлист"
+    act_cmd = "разбан" if kind == "ban" else "размут"
+    act_word = "разбанить" if kind == "ban" else "размутить"
+    return None, "", "", (
+        f"❌ <b>Пользователь @{html.escape(username)} не найден в базе чата.</b>\n\n"
+        f"Telegram скрывает числовой ID по <code>@username</code>, если человек не писал при боте, сменил ник или был наказан вручную.\n\n"
+        f"💡 <b>Как {act_word} наверняка:</b>\n"
+        f"• Посмотрите его ID командой <code>{list_cmd}</code> и напишите:\n"
+        f"  <code>{act_cmd} ID {html.escape(rest)}</code>\n"
+        f"• Или ответьте реплаем на любое его сообщение: <code>{act_cmd} {html.escape(rest)}</code>"
+        + ("\n• Либо снимите бан вручную в <i>Настройках группы → Чёрный список</i>." if kind == "ban" else "")
+    )
+
+
 @router.message(Cmd("размут", "размутить", "unmute", section=S_BAN, rank=1,
                     usage="размут {ссылка} {причина}", desc="Снять мут (нужна причина)"))
 async def cmd_unmute(message: Message, bot: Bot, args: str = "", **kw):
@@ -275,7 +345,9 @@ async def cmd_unmute(message: Message, bot: Bot, args: str = "", **kw):
         return
     uid, name, rest = await resolve_target(message, args, bot)
     if not uid:
-        return await message.reply(usage_hint("unmute"))
+        uid, name, rest, reply_text = await _try_unpunish_unknown(message, bot, args, "mute")
+        if reply_text is not None:
+            return await message.reply(reply_text)
     reason = (rest or "").strip()
     if not reason or len(reason) < 2 or reason.lower() in ("без причины", "причина", "-"):
         return await message.reply(usage_hint("unmute"))
@@ -285,6 +357,10 @@ async def cmd_unmute(message: Message, bot: Bot, args: str = "", **kw):
     except Exception as e:
         return await message.reply(explain_error(e, "размутить"))
     await db.execute("DELETE FROM mutes WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
+    u_row = await db.get_user(uid)
+    if u_row and u_row.get("username"):
+        import core_pending_punish as pending
+        await pending.cancel(message.chat.id, u_row["username"], "mute")
     await lift_punish(message.chat.id, uid, "mute", message.from_user.id)
 
     # Журнал снятий
@@ -389,7 +465,9 @@ async def cmd_unban(message: Message, bot: Bot, args: str = "", **kw):
         return
     uid, name, rest = await resolve_target(message, args, bot)
     if not uid:
-        return await message.reply(usage_hint("unban"))
+        uid, name, rest, reply_text = await _try_unpunish_unknown(message, bot, args, "ban")
+        if reply_text is not None:
+            return await message.reply(reply_text)
     reason = (rest or "").strip()
     if not reason or len(reason) < 2 or reason.lower() in ("без причины", "причина", "-"):
         return await message.reply(usage_hint("unban"))
@@ -399,6 +477,13 @@ async def cmd_unban(message: Message, bot: Bot, args: str = "", **kw):
     except Exception as e:
         return await message.reply(explain_error(e, "разбанить"))
     await db.execute("DELETE FROM bans WHERE chat_id=? AND user_id=?", (message.chat.id, uid))
+    u_row = await db.get_user(uid)
+    if u_row and u_row.get("username"):
+        import core_pending_punish as pending
+        await pending.cancel(message.chat.id, u_row["username"], "ban")
+    elif isinstance(name, str) and name.strip():
+        import core_pending_punish as pending
+        await pending.cancel(message.chat.id, name.strip().lstrip("@"), "ban")
     await members.clean_user_from_chat(message.chat.id, uid, username=name)
     # Снимаем все ранги и удаляем из стаффа при кике
     await db.execute("DELETE FROM ranks WHERE chat_id=? AND user_id=?", (message.chat.id, uid))

@@ -150,9 +150,8 @@ async def create_rub_payment(user_id: int, item_key: str, bot_username: str = "m
             "return_url": f"https://t.me/{bot_username}"
         },
         "capture": True,
-        "description": f"{prod['title']} для ID {user_id}",
+        "description": f"{prod['title']}",
         "metadata": {
-            "user_id": user_id,
             "item_key": item_key
         }
     }
@@ -319,7 +318,7 @@ async def fulfill_payment(bot: Bot, payment_id: str) -> bool:
         except Exception:
             pass
 
-    # Оповещаем владельцев и поздравляем игрока во всех беседах
+    # Оповещаем только владельцев (без рассылки персональных покупок по чужим чатам)
     try:
         await broadcast_purchase(
             bot=bot,
@@ -331,18 +330,24 @@ async def fulfill_payment(bot: Bot, payment_id: str) -> bool:
     except Exception as e:
         log.warning("Ошибка broadcast_purchase в ЮKassa: %s", e)
 
+    # Обезличиваем запись о платеже в БД (152-ФЗ): user_id затирается в 0 сразу после выдачи товара,
+    # остаётся только payment_id для защиты от повторного начисления.
+    await db.execute(
+        "UPDATE yookassa_payments SET user_id=0, status='succeeded', updated_at=? WHERE id=?",
+        (int(time.time()), payment_id),
+    )
+
     return True
 
 
 async def broadcast_purchase(bot: Bot, user_id: int, item_title: str, pay_system: str, amount_str: str) -> None:
-    """Оповещает все активные группы о покупке и отправляет персональное уведомление владельцам бота."""
+    """Отправляет уведомление о покупке исключительно владельцам бота (без слива чеков в общие чаты)."""
     import config
     from utils import mention_id
     u_row = await db.fetchone("SELECT first_name, username FROM users WHERE user_id=?", (user_id,))
     u_name = u_row["first_name"] if u_row and u_row["first_name"] else "Игрок"
     user_tag = mention_id(user_id, u_name)
 
-    # 1. Личное уведомление всем владельцам бота (Fanat & Simba)
     owner_msg = (
         "💰 👑 <b>[MOXXI SHOP] НОВАЯ ОПЛАТА!</b> 👑 💰\n"
         "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
@@ -359,36 +364,21 @@ async def broadcast_purchase(bot: Bot, user_id: int, item_title: str, pay_system
         except Exception:
             pass
 
-    # 2. Праздничное поздравление во все активные беседы с ботом
-    group_msg = (
-        "🎉 👑 <b>НОВАЯ ПОКУПКА В MOXXI!</b> 👑 🎉\n"
-        "✦ ══ • ⊰ 💖 🔮 🎰 🪙 🍷 👑 ⊱ • ══ ✦\n\n"
-        f"🌟 Игрок {user_tag} только что приобрёл(а):\n"
-        f"💎 <b>{item_title}</b>!\n\n"
-        f"💳 <b>Оплата:</b> {pay_system} ({amount_str})\n"
-        f"🚀 <i>Поздравляем с приобретением и благодарим за поддержку проекта!</i>\n\n"
-        f"🛍 <i>Приобрести VIP, ИИ и монеты:</i> <code>купить вип</code> <i>или кнопка «Магазин» в ЛС!</i>"
-    )
 
-    try:
-        chat_rows = await db.fetchall(
-            "SELECT DISTINCT chat_id FROM chats WHERE chat_id < 0 AND silent = 0 "
-            "UNION SELECT DISTINCT chat_id FROM ranks WHERE chat_id < 0 "
-            "UNION SELECT DISTINCT chat_id FROM settings WHERE chat_id < 0"
-        )
-        for r in chat_rows:
-            cid = r["chat_id"]
-            try:
-                await bot.send_message(cid, group_msg)
-                await asyncio.sleep(0.05)
-            except Exception:
-                continue
-    except Exception as e:
-        log.warning("broadcast_purchase error: %s", e)
+async def anonymize_old_payments() -> None:
+    """Обезличивает старые завершённые платежи и удаляет просроченные отменённые ордера."""
+    now = int(time.time())
+    cutoff = now - 86400
+    await db.execute("UPDATE yookassa_payments SET user_id=0 WHERE status='succeeded' AND user_id != 0")
+    await db.execute(
+        "DELETE FROM yookassa_payments WHERE status='canceled' OR (status='pending' AND created_at < ?)",
+        (cutoff,),
+    )
 
 
 async def yookassa_poller(bot: Bot) -> None:
-    """Фоновый воркер: проверяет статус незавершенных платежей за последние 2 часа."""
+    """Фоновый воркер: проверяет статус незавершенных платежей и чистит историю по 152-ФЗ."""
+    await anonymize_old_payments()
     while True:
         try:
             await asyncio.sleep(20)
@@ -408,6 +398,9 @@ async def yookassa_poller(bot: Bot) -> None:
                 elif st in ("canceled", "cancelled"):
                     await db.execute("UPDATE yookassa_payments SET status='canceled', updated_at=? WHERE id=?", (now, pid))
                 await asyncio.sleep(0.2)
+
+            if now % 3600 < 25:
+                await anonymize_old_payments()
         except asyncio.CancelledError:
             break
         except Exception as e:

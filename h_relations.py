@@ -11,18 +11,29 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
 import html
 import random
+import re
 import time
 from typing import Optional
 
 from aiogram import Bot, F, Router
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton,
+                           InlineKeyboardMarkup, InputMediaPhoto, Message)
 
 import db
+from core_rel_card import (BG_THEMES, COUPLE_BIZ_LEVELS, MSK_TZ, SHIELD_24H_PRICE,
+                           calc_couple_biz_accumulated, get_rel_empire,
+                           render_couple_card_png)
+from core_rel_world import (DAILY_BASE_UPKEEP, RP_STAT_LABELS, UNION_TITLES,
+                            add_history, add_sparks_warmth, advance_quest,
+                            generate_union_certificate, get_house, get_rel_pets,
+                            get_user_gender, get_world_state)
+from rel_world_handlers import world_router
 from core_registry import Cmd
 from core_resolve import human_period, resolve_target
-from utils import mention, mention_id, parse_amount
+from utils import hms, mention, mention_id, parse_amount
 
 router = Router(name="relations")
 S_REL = 20
@@ -224,132 +235,283 @@ def get_other_id(rel: dict, uid: int) -> int:
     return rel["user2_id"] if rel["user1_id"] == uid else rel["user1_id"]
 
 
+async def _kids_summary_line(children: list[dict]) -> str:
+    if not children:
+        return "👶 <b>Дети:</b> Нет (<code>родить [Имя]</code> с 3 ур.)"
+    from h_children import get_child_current_stats
+    parts = []
+    for ch in children[:2]:
+        st = get_child_current_stats(ch)
+        parts.append(f"{html.escape(ch['name'])} ({st['age_text']})")
+    more = f" +{len(children) - 2}" if len(children) > 2 else ""
+    return f"👶 <b>Дети ({len(children)}):</b> " + ", ".join(parts) + more
+
+
+async def _get_rel_ring_info(rel_id: int) -> dict | None:
+    try:
+        r_row = await db.get_rel_ring(rel_id)
+        if not r_row:
+            return None
+        r_key = r_row.get("ring_key") or r_row.get("key") or ""
+        return next((x for x in RINGS.values() if x["key"] == r_key or x["id"] == str(r_key)), None)
+    except Exception:
+        return None
+
+
 async def format_rel_card(rel: dict, bot: Bot, viewer_id: int | None = None) -> str:
     u1 = await db.get_user(rel["user1_id"])
     u2 = await db.get_user(rel["user2_id"])
-    name1 = u1["first_name"] or str(rel["user1_id"])
-    name2 = u2["first_name"] or str(rel["user2_id"])
+    name1 = (u1["first_name"] or str(rel["user1_id"]))[:20]
+    name2 = (u2["first_name"] or str(rel["user2_id"]))[:20]
 
-    days = max(1, int((time.time() - rel["created_at"]) // 86400))
-    lvl = rel["level"]
-    xp = rel["xp"]
+    now_ts = int(time.time())
+    elapsed = max(60, now_ts - int(rel["created_at"] or now_ts))
+    days = elapsed // 86400
+    hours = (elapsed % 86400) // 3600
+    mins = (elapsed % 3600) // 60
+    together_s = f"{days} дн. {hours} ч." if days > 0 else f"{max(1, hours)} ч. {mins} мин."
+
+    lvl = int(rel["level"] or 1)
+    xp = int(rel["xp"] or 0)
     next_xp = db.REL_LEVELS.get(lvl + 1)
+    prev_xp = db.REL_LEVELS.get(lvl, 0)
+    lvl_title = UNION_TITLES.get(lvl, "Союз")
+
+    empire = await get_rel_empire(rel["id"])
+    st = await get_world_state(rel["id"])
+    house = await get_house(rel["id"])
+    pets = await get_rel_pets(rel["id"])
+    ring_info = await _get_rel_ring_info(rel["id"])
+    ring_txt = ring_info["name"] if ring_info else "Нет"
 
     if next_xp:
-        prev_xp = db.REL_LEVELS.get(lvl, 0)
-        curr_lvl_xp = xp - prev_xp
-        need_lvl_xp = next_xp - prev_xp
-        bar = progress_bar(curr_lvl_xp, need_lvl_xp, 10)
-        xp_line = f"✨ Опыт: <b>{xp}</b> / <b>{next_xp}</b> любви\n[{bar}] {curr_lvl_xp}/{need_lvl_xp}"
+        warm_line = f"{st['warmth']:,} ☀️ (Любовь {xp:,}/{next_xp:,})"
     else:
-        bar = "█" * 10
-        xp_line = f"✨ Опыт: <b>{xp}</b> любви (Максимальный уровень!)\n[{bar}] MAX"
+        warm_line = f"{st['warmth']:,} ☀️ (Любовь {xp:,} MAX)"
 
-    status_line = "💍 <b>Счастливы вместе</b>"
     if rel["offended_by"]:
-        offended_user = await db.get_user(rel["offended_by"])
-        off_name = offended_user["first_name"] or str(rel["offended_by"])
-        s_pts = rel["soothe_points"]
-        s_bar = progress_bar(s_pts, 100, 8)
-        status_line = (f"💔 <b>Обида!</b> {mention_id(rel['offended_by'], off_name)} обижен(а).\n"
-                       f"🕊 Задобрить: [{s_bar}] <b>{s_pts}/100</b> очков")
-
-    # Имущество
-    props = await db.get_rel_properties(rel["id"])
-    if props:
-        prop_str = " · ".join(f"{p['item_name']}" for p in props)
+        off_u = await db.get_user(rel["offended_by"])
+        off_name = ((off_u["first_name"] if off_u else None) or str(rel["offended_by"]))[:16]
+        act_status = f"💔 Обида ({html.escape(off_name)} · {rel['soothe_points']}/100)"
     else:
-        prop_str = "<i>Пока нет совместного имущества</i>"
+        cd_left = await db.get_rel_cooldown_left(rel["id"], viewer_id or rel["user1_id"], "q_kiss", 900)
+        act_status = f"⏳ через {human_period(cd_left)}" if cd_left > 0 else "🟢 доступно"
 
-    # Дети
+    tree_txt = f"Ур. {st['tree_lvl']}/10 (❄️ {st['tree_snow']})" if int(st.get("tree_bought") or 0) else "ещё не поставили"
+    house_txt = f"{house['meta']['emoji']} {house['meta']['name']}" if house else "пока нет"
+
+    bank_bal, _ = await db.get_rel_bank_with_interest(rel["id"])
+    biz_acc, biz_inc, _ = calc_couple_biz_accumulated(empire)
+    biz_lvl = int(empire.get("biz_level", 0) or 0)
+    biz_txt = f"Ур.{biz_lvl}/10 (+{biz_inc:,}/ч)" if biz_lvl else "не открыт"
+    shield_until = int(empire.get("shield_until", 0) or 0)
+    shield_txt = f"🛡️ {hms(shield_until - now_ts)}" if shield_until > now_ts else "выкл"
     children = await db.get_rel_children(rel["id"])
-    if children:
-        c_list = ", ".join(f"{c['name']} ({c['gender']})" for c in children)
-    else:
-        c_list = "<i>Пока нет детей</i>"
+    kids_short = f"{len(children)} мал." if children else "нет"
 
-    header_title = "💖 <b>Отношения пары</b> 💖"
+    header_title = "💞 <b>СОЮЗ MOXXI</b>"
     if viewer_id:
         user_rels = await db.get_user_relationships(viewer_id)
         if len(user_rels) > 1:
             rel_idx = next((i + 1 for i, r in enumerate(user_rels) if r["id"] == rel["id"]), 1)
-            main_tag = " (Основа)" if rel_idx == 1 else ""
-            header_title = f"💖 <b>Отношения пары [Пара #{rel_idx}{main_tag} из {len(user_rels)}]</b> 💖"
+            main_tag = " · Основа" if rel_idx == 1 else ""
+            header_title = f"💞 <b>СОЮЗ MOXXI [#{rel_idx}{main_tag} из {len(user_rels)}]</b>"
 
-    bank_bal, _ = await db.get_rel_bank_with_interest(rel["id"])
+    rp_c = st.get("rp_counts") or {}
+    rp_lines = [f"{lbl}: <b>{int(rp_c.get(k, 0))}</b>" for k, lbl in RP_STAT_LABELS]
+    from core_rel_world import get_pregnancy
+    preg = await get_pregnancy(rel["id"])
+    preg_line = f"🤰 Беременность: <b>{preg['weeks']}/40 нед.</b>\n" if preg else ""
+    duo_tag = "💠 <b>Duo Pass</b>" if st.get("duo_active") else "Нет"
+    upkeep = int(st.get("daily_upkeep") or DAILY_BASE_UPKEEP)
+    s_claimed = int(st.get("season_claimed") or 0)
+
     text = (
-        f"{header_title}\n\n"
-        f"👩‍❤️‍👨 <b>{mention_id(rel['user1_id'], name1)}</b>  ➕  "
-        f"<b>{mention_id(rel['user2_id'], name2)}</b>\n"
-        f"▫️ Статус: {status_line}\n"
-        f"▫️ Вместе: <b>{days} дн.</b> (с {time.strftime('%d.%m.%Y', time.localtime(rel['created_at']))})\n"
-        f"▫️ Уровень любви: <b>Уровень {lvl}</b> 🏆\n"
-        f"{xp_line}\n\n"
-        f"🏦 <b>Семейный банк:</b> <code>{bank_bal:,} 🌑</code> (+1% в день) <i>(<code>семейный банк положить/снять</code>)</i>\n"
-        f"🏠 <b>Совместное имущество:</b>\n{prop_str}\n\n"
-        f"👶 <b>Дети пары:</b>\n{c_list}\n\n"
-        f"💡 <i>Используйте <code>отн меню</code> / <code>мой отн 1</code> / <code>мой отн 2</code> для переключения между союзами!</i>"
-    )
+        f"{header_title}\n"
+        f"💗 <b>Половинки:</b> {mention_id(rel['user1_id'], name1)} ❤️ {mention_id(rel['user2_id'], name2)}\n"
+        f"🌈 <b>Уровень:</b> {lvl} · {lvl_title}\n"
+        f"🌸 <b>Гармония:</b> {st['warmth']:,} ({xp:,}/{next_xp or 'MAX'})\n"
+        f"💓 <b>Пульс:</b> <b>{st['sparks']:,}</b>\n"
+        f"✨ <b>Действие:</b> {act_status}\n"
+        f"{preg_line}"
+        f"🎄 <b>Ёлка:</b> {tree_txt}\n"
+        f"❄️ <b>Снежинки:</b> {st['tree_snow']}\n"
+        f"<blockquote expandable>📝 <b>Подробнее</b>\n"
+        f"📋 Номер союза: <code>#{6000000 + rel['id']}</code>\n"
+        f"📉 Расход Пульса: <b>{upkeep} в сутки</b>\n"
+        f"🕒 Вместе: <b>{together_s}</b>\n"
+        f"💠 Duo Pass: {duo_tag}\n"
+        f"🏆 Сезон: <b>{s_claimed}/10</b> (очк: {st.get('season_pts', 0)})\n"
+        f"🏠 Дом: <b>{house_txt}</b> · 🐾 Питомцы: <b>{len(pets)}/3</b> · 👶 Дети: <b>{kids_short}</b>\n"
+        f"💍 Кольцо: <b>{ring_txt}</b> · Огонёк: <b>{empire.get('streak', 1)} дн.</b>\n"
+        f"🏦 Общак: <b>{bank_bal:,} 🪙</b> · 🏭 Отель: {biz_txt} (+{lvl * 3}% к бизам) · Щит: {shield_txt}"
+        f"</blockquote>\n"
+        f"<blockquote expandable>💞 <b>Обнимашки, поцелуи и остальное</b>\n"
+        + "\n".join(rp_lines)
+        + "</blockquote>"
+    ).replace(",", " ")
     return text
 
 
-def rel_main_keyboard(rel_id: int, viewer_id: int | None = None, total_rels: int = 1, cur_idx: int = 1) -> InlineKeyboardMarkup:
+def rel_main_keyboard(
+    rel_id: int,
+    viewer_id: int | None = None,
+    total_rels: int = 1,
+    cur_idx: int = 1,
+    *,
+    menu_open: bool = False,
+    season_lvl: int = 0,
+) -> InlineKeyboardMarkup:
     rows = []
     if viewer_id and total_rels > 1:
         prev_idx = total_rels if cur_idx <= 1 else cur_idx - 1
         next_idx = 1 if cur_idx >= total_rels else cur_idx + 1
         rows.append([
-            InlineKeyboardButton(text="◀️ Пред. пара", callback_data=f"rel_nav:{viewer_id}:{prev_idx}"),
+            InlineKeyboardButton(text="◀️ Пред.", callback_data=f"rel_nav:{viewer_id}:{prev_idx}"),
             InlineKeyboardButton(text=f"Пара {cur_idx}/{total_rels}", callback_data=f"rel_nav_list:{viewer_id}"),
-            InlineKeyboardButton(text="След. пара ▶️", callback_data=f"rel_nav:{viewer_id}:{next_idx}"),
+            InlineKeyboardButton(text="След. ▶️", callback_data=f"rel_nav:{viewer_id}:{next_idx}"),
         ])
 
-    # Быстрые романтические действия в 1 клик
     rows.append([
-        InlineKeyboardButton(text="💋 Поцеловать", callback_data=f"rel_qact:kiss:{rel_id}"),
-        InlineKeyboardButton(text="🤗 Обнять", callback_data=f"rel_qact:hug:{rel_id}"),
-        InlineKeyboardButton(text="💐 Цветы", callback_data=f"rel_qact:flowers:{rel_id}"),
-        InlineKeyboardButton(text="☕️ Свидание", callback_data=f"rel_qact:date:{rel_id}"),
+        InlineKeyboardButton(text="✨ Действия", callback_data=f"rel_w:acts:{rel_id}"),
+        InlineKeyboardButton(text="📝 Задания", callback_data=f"rel_w:quests:{rel_id}"),
     ])
-    rows.append([
-        InlineKeyboardButton(text="🏦 Семейный банк", callback_data=f"rel_ui:bank:{rel_id}"),
-        InlineKeyboardButton(text="📜 Все действия", callback_data=f"rel_ui:acts:{rel_id}"),
-    ])
-    rows.append([
-        InlineKeyboardButton(text="🏠 Имущество", callback_data=f"rel_ui:prop:{rel_id}"),
-        InlineKeyboardButton(text="👶 Дети", callback_data=f"rel_ui:kids:{rel_id}"),
-        InlineKeyboardButton(text="🛍 Магазин", callback_data=f"rel_ui:shop:{rel_id}"),
-    ])
-    if viewer_id and total_rels > 1:
+    if not menu_open:
         rows.append([
-            InlineKeyboardButton(text="📋 Список всех моих союзов", callback_data=f"rel_nav_list:{viewer_id}")
+            InlineKeyboardButton(text="🎄 Ёлка", callback_data=f"rel_w:tree:{rel_id}"),
+            InlineKeyboardButton(text="🧭 Меню ▾", callback_data=f"rel_w:menu_open:{rel_id}"),
         ])
-    rows.append([
-        InlineKeyboardButton(text="❌ Закрыть", callback_data="rel_ui:close"),
-    ])
+    else:
+        rows.append([
+            InlineKeyboardButton(text="🎄 Ёлка", callback_data=f"rel_w:tree:{rel_id}"),
+            InlineKeyboardButton(text="🔼 Свернуть меню", callback_data=f"rel_w:menu_close:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="🏠 Дом", callback_data=f"rel_w:home:{rel_id}"),
+            InlineKeyboardButton(text="🐾 Питомцы", callback_data=f"rel_w:pets:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="👶 Дети (рб)", callback_data=f"rel_ui:kids:{rel_id}"),
+            InlineKeyboardButton(text="🎁 Подарки", callback_data=f"rel_w:gifts:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text=f"🏆 Сезон: {season_lvl} из 10", callback_data=f"rel_w:season:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="💓 Пульс", callback_data=f"rel_w:sparks:{rel_id}"),
+            InlineKeyboardButton(text="💠 Duo Pass", callback_data=f"rel_w:duo:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="🥂 Медовый месяц", callback_data=f"rel_w:sbuy:{rel_id}:starter"),
+            InlineKeyboardButton(text="🎁 Бонус +50💓", callback_data=f"rel_w:bonus50:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="📜 Сертификат", callback_data=f"rel_w:cert:{rel_id}"),
+            InlineKeyboardButton(text="📖 История", callback_data=f"rel_w:history:{rel_id}"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="⚙️ Ещё", callback_data=f"rel_w:more:{rel_id}"),
+        ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _show_text_panel(msg: Message, text: str, kb: InlineKeyboardMarkup | None = None) -> Message:
+    """Показывает текстовое подменю: если текущее сообщение с фото — шлёт новое и удаляет фото."""
+    if getattr(msg, "photo", None):
+        sent = await msg.answer(text, reply_markup=kb, disable_web_page_preview=True)
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        return sent
+    return await msg.edit_text(text, reply_markup=kb, disable_web_page_preview=True)
+
+
+async def _send_or_edit_rel_card(
+    target_msg: Message,
+    rel: dict,
+    bot: Bot,
+    viewer_id: int,
+    *,
+    edit: bool = False,
+    prefix: str = "",
+) -> Message | None:
+    user_rels = await db.get_user_relationships(viewer_id)
+    cur_idx = next((i + 1 for i, r in enumerate(user_rels) if r["id"] == rel["id"]), 1)
+    caption = await format_rel_card(rel, bot, viewer_id)
+    if prefix:
+        caption = f"{prefix}\n\n{caption}"
+    if len(re.sub(r"<[^>]+>", "", caption)) > 990:
+        caption = caption[:985] + "..."
+    st = await get_world_state(rel["id"])
+    kb = rel_main_keyboard(
+        rel["id"], viewer_id, len(user_rels), cur_idx,
+        season_lvl=int(st.get("season_claimed") or 0),
+    )
+
+    u1 = await db.get_user(rel["user1_id"])
+    u2 = await db.get_user(rel["user2_id"])
+    n1 = (u1["first_name"] if u1 else "") or str(rel["user1_id"])
+    n2 = (u2["first_name"] if u2 else "") or str(rel["user2_id"])
+    days = max(1, int((time.time() - rel["created_at"]) // 86400))
+    empire = await get_rel_empire(rel["id"])
+    ring_info = await _get_rel_ring_info(rel["id"])
+    ring_label = f"{ring_info['badge']} {ring_info['name'].split(' ', 1)[-1][:18]}" if ring_info else ""
+
+    png_bytes = await render_couple_card_png(
+        bot, rel["user1_id"], n1, rel["user2_id"], n2, rel, ring_label, empire, days
+    )
+    if png_bytes:
+        photo = BufferedInputFile(png_bytes, filename=f"couple_{rel['id']}.jpg")
+        try:
+            if edit:
+                if getattr(target_msg, "photo", None):
+                    await target_msg.edit_media(
+                        media=InputMediaPhoto(media=photo, caption=caption, parse_mode="HTML"),
+                        reply_markup=kb,
+                    )
+                    return target_msg
+                sent = await target_msg.answer_photo(photo=photo, caption=caption, reply_markup=kb)
+                try:
+                    await target_msg.delete()
+                except Exception:
+                    pass
+                return sent
+            return await target_msg.reply_photo(photo=photo, caption=caption, reply_markup=kb)
+        except Exception:
+            pass
+
+    if edit:
+        return await _show_text_panel(target_msg, caption, kb)
+    return await target_msg.reply(caption, reply_markup=kb, disable_web_page_preview=True)
 
 
 # ================== КОМАНДЫ ОТНОШЕНИЙ ==================
 
-@router.message(Cmd("отн", "мой отн", "мои отн", "наши отн", "брак", "мой брак", "наш брак",
+@router.message(Cmd("отн", "отн профиль", "мой отн", "мои отн", "наши отн", "брак", "мой брак", "наш брак",
                     "отношения", "мои отношения", "пара", "моя пара", "наша пара", "love",
-                    section=S_REL, usage="отн [@юзер] / мой отн [номер]", desc="Отношения / карточка пары / переключение"))
+                    section=S_REL, usage="отн [@юзер] / мой отн [номер]", desc="Отношения / карточка союза / переключение"))
 async def cmd_rel_main(message: Message, bot: Bot, args: str = "", **kw):
     had_prefix = kw.get("had_prefix", False)
     in_group = message.chat.type in {"group", "supergroup"}
     me_id = message.from_user.id
     raw_arg = (args or "").strip().lower()
 
+    # Поддержка «отн запрос @ник» и «отн запрос»
+    target_args = (args or "").strip()
+    if raw_arg.startswith("запрос ") or raw_arg.startswith("предложить "):
+        target_args = target_args.split(None, 1)[1] if len(target_args.split(None, 1)) > 1 else ""
+        raw_arg = target_args.lower()
+
     # Если в группе без префикса переданы случайные разговорные слова (например «пара слов», «пара минут») — игнорируем!
     if in_group and not had_prefix and raw_arg:
         if raw_arg not in ("запрос", "запросы", "предложение", "предложения", "основа", "основной") and not raw_arg.isdigit():
-            uid, name, _ = await resolve_target(message, args, bot)
+            uid, name, _ = await resolve_target(message, target_args, bot)
             if not uid:
                 return
 
     # Запросы в отношения
-    if raw_arg in ("запрос", "запросы", "предложение", "предложения"):
+    if raw_arg in ("запрос", "запросы", "предложение", "предложения") and not message.reply_to_message:
         incoming = await db.fetchall("SELECT from_id, ts FROM marry_requests WHERE to_id=?", (me_id,))
         outgoing = await db.fetchall("SELECT to_id, ts FROM marry_requests WHERE from_id=?", (me_id,))
         if not incoming and not outgoing:
@@ -382,40 +544,59 @@ async def cmd_rel_main(message: Message, bot: Bot, args: str = "", **kw):
                 f"⚠️ У вас зарегистрировано <b>{len(rels)}</b> союзов. Укажите номер от 1 до {len(rels)}: <code>мой отн 1</code>")
         await db.set_active_rel_idx(me_id, idx)
         rel = rels[idx - 1]
-        card = await format_rel_card(rel, bot, me_id)
-        kb = rel_main_keyboard(rel["id"], me_id, len(rels), idx)
         tag = " (Основа)" if idx == 1 else ""
-        return await message.reply(
-            f"🔄 <b>Вы переключились на пару #{idx}{tag}!</b>\n\n" + card,
-            reply_markup=kb, disable_web_page_preview=True)
+        return await _send_or_edit_rel_card(
+            message, rel, bot, me_id, edit=False,
+            prefix=f"🔄 <b>Вы переключились на пару #{idx}{tag}!</b>"
+        )
 
     # Если указан пользователь (или реплай) — делаем предложение
-    uid, name, _ = await resolve_target(message, args, bot)
+    uid, name, _ = await resolve_target(message, target_args, bot)
     if uid:
         if uid == me_id:
             return await message.reply("Нельзя вступить в отношения с самим собой 🙂")
         if await db.are_in_relationship(me_id, uid):
             return await message.reply(f"💍 Вы уже состоите в отношениях с {mention_id(uid, name)}!")
 
+        if not await get_user_gender(me_id):
+            gen_kb = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🚹 Мужской", callback_data=f"rel_w:setgen:m:{uid}:{me_id}"),
+                InlineKeyboardButton(text="🚺 Женский", callback_data=f"rel_w:setgen:f:{uid}:{me_id}"),
+            ]])
+            return await message.reply(
+                f"{mention(message.from_user)},\n\n"
+                f"💞 <b>Сначала выбери пол</b>\n"
+                f"От него зависят формулировки действий и то, что доступно паре.\n"
+                f"Поменять можно в любой момент командой <code>мойпол</code>.",
+                reply_markup=gen_kb,
+            )
+
         kb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="💍 Согласен(на)", callback_data=f"rel_prop:yes:{me_id}:{uid}"),
-            InlineKeyboardButton(text="💔 Отказ", callback_data=f"rel_prop:no:{me_id}:{uid}")
+            InlineKeyboardButton(text="💍 Да", callback_data=f"rel_prop:yes:{me_id}:{uid}"),
+            InlineKeyboardButton(text="💔 Нет", callback_data=f"rel_prop:no:{me_id}:{uid}")
         ]])
         return await message.reply(
-            f"💍 {mention(message.from_user)} делает предложение {mention_id(uid, name)} "
-            f"вступить в отношения!\n\nЧто ответит избранник?",
+            f"💖 {mention_id(uid, name)}, минуточку внимания! {mention(message.from_user)} предлагает тебе вступить в отношения.\n\n"
+            f"🕒 На ответ две минуты.",
             reply_markup=kb)
 
     # Если аргументов нет — выводим активную пару
     rels = await db.get_user_relationships(me_id)
     if not rels:
+        empty_kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="👩‍❤️‍👨 Пары беседы", callback_data="rel_w:pairs_chat:0")],
+            [
+                InlineKeyboardButton(text="🏆 Топ", callback_data="rel_top:chat:1:0"),
+                InlineKeyboardButton(text="❓ Справка", callback_data="rel_w:help:0"),
+            ],
+        ])
         return await message.reply(
-            "❌ <b>У вас нет отношений.</b>\n\n"
-            "Вступите в отношения, чтобы открыть возможности пары, совместную прокачку, "
-            "имущество и семью!\n\n"
-            "💡 <b>Как сделать предложение:</b>\n"
-            "• Ответьте на сообщение избранника: <code>отн</code> или <code>брак</code>\n"
-            "• Или напишите: <code>отн @username</code>",
+            f"{mention(message.from_user)},\n\n"
+            f"💞 <b>Отношения</b>\n\n"
+            f"У тебя пока нет пары в этой беседе.\n"
+            f"Позови человека: ответь на его сообщение командой <code>отн запрос</code> "
+            f"или напиши <code>отн запрос @ник</code>. На ответ две минуты.",
+            reply_markup=empty_kb,
             disable_web_page_preview=True)
 
     cur_idx = await db.get_active_rel_idx(me_id)
@@ -424,53 +605,129 @@ async def cmd_rel_main(message: Message, bot: Bot, args: str = "", **kw):
         await db.set_active_rel_idx(me_id, 1)
 
     rel = rels[cur_idx - 1]
-    card = await format_rel_card(rel, bot, me_id)
-    await message.reply(card, reply_markup=rel_main_keyboard(rel["id"], me_id, len(rels), cur_idx), disable_web_page_preview=True)
+    await _send_or_edit_rel_card(message, rel, bot, me_id, edit=False)
 
 
-@router.message(Cmd("отн список", "список отн", "отношения список", "список отношений",
-                    "пары", "все отн", "пары чата", section=S_REL,
-                    usage="отн список", desc="Список пар и отношений"))
-async def cmd_relations_list(message: Message, bot: Bot, **kw):
-    rels = await db.get_all_relationships()
-    if not rels:
-        return await message.reply(
+async def _render_rel_top_view(
+    chat_id: int,
+    viewer_id: int,
+    scope: str = "global",
+    page: int = 1,
+    back_rel_id: int = 0,
+) -> tuple[str, InlineKeyboardMarkup]:
+    all_rels = await db.fetchall(
+        "SELECT * FROM relationships ORDER BY level DESC, xp DESC, created_at ASC, id ASC"
+    )
+    if not all_rels:
+        return (
             "💔 <b>В базе пока нет зарегистрированных пар!</b>\n\n"
             "Чтобы создать пару, напишите: <code>отн @юзер</code> или ответьте на его сообщение командой <code>отн</code>.",
-            disable_web_page_preview=True)
+            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Закрыть", callback_data="rel_ui:close")]]),
+        )
 
-    lines = ["💍 <b>Список пар и отношений:</b>\n"]
-    count = 0
+    rels = all_rels
+    scope_label = "🌍 По всему боту"
+    if scope == "chat" and chat_id < 0:
+        rows_m = await db.fetchall(
+            "SELECT user_id FROM chat_members WHERE chat_id=? AND is_member=1 "
+            "UNION SELECT user_id FROM chat_stats WHERE chat_id=?",
+            (chat_id, chat_id),
+        )
+        members = {int(r["user_id"]) for r in rows_m}
+        chat_rels = [r for r in all_rels if r["user1_id"] in members or r["user2_id"] in members]
+        if chat_rels:
+            rels = chat_rels
+            scope_label = "💬 В этой беседе"
+        else:
+            scope_label = "🌍 По всему боту (в беседе пока нет пар)"
+
+    per_page = 8
+    total_pages = max(1, (len(rels) + per_page - 1) // per_page)
+    page = max(1, min(total_pages, page))
+    start = (page - 1) * per_page
+    chunk = rels[start:start + per_page]
+
+    medals = ["🥇", "🥈", "🥉"]
     now = int(time.time())
-    for idx, r in enumerate(rels, 1):
+    lines = [
+        f"🏆 <b>ТОП ОТНОШЕНИЙ (ОТН)</b> · <i>{scope_label}</i>",
+        f"📊 Всего союзов: <b>{len(rels)}</b> | Стр. <b>{page}/{total_pages}</b>",
+        "✦ ══════════════════════════════ ✦\n",
+    ]
+
+    for i, r in enumerate(chunk, start + 1):
         u1 = await db.get_user(r["user1_id"])
         u2 = await db.get_user(r["user2_id"])
-        n1 = u1["first_name"] or f"ID:{r['user1_id']}"
-        n2 = u2["first_name"] or f"ID:{r['user2_id']}"
+        n1 = ((u1["first_name"] if u1 else "") or f"ID:{r['user1_id']}")[:16]
+        n2 = ((u2["first_name"] if u2 else "") or f"ID:{r['user2_id']}")[:16]
         days = max(1, (now - r["created_at"]) // 86400)
-
-        m1 = mention_id(r["user1_id"], n1)
-        m2 = mention_id(r["user2_id"], n2)
-
-        if r["offended_by"]:
-            status_icon = "💔 В обиде"
-        else:
-            status_icon = "💖 В согласии"
-
+        emp = await get_rel_empire(r["id"])
+        ring_info = await _get_rel_ring_info(r["id"])
+        ring_badge = f" {ring_info['badge']}" if ring_info else ""
+        bank_bal = await db.get_rel_bank(r["id"])
+        place = medals[i - 1] if i <= 3 else f"<b>#{i}</b>"
+        st_icon = "💔" if r["offended_by"] else "❤️"
         lines.append(
-            f"<b>{idx}.</b> 👩‍❤️‍👨 {m1} ➕ {m2}\n"
-            f"   ▫️ Уровень: <b>🌟 {r['level']} ур.</b> ({r['xp']:,} ❤️)\n"
-            f"   ▫️ Вместе: <b>{days} дн.</b> · {status_icon}\n"
+            f"{place} {mention_id(r['user1_id'], n1)} {st_icon} {mention_id(r['user2_id'], n2)}{ring_badge}\n"
+            f"   ⭐ Ур. <b>{r['level']}/10</b> ({r['xp']:,} ❤️) · 🔥 {emp.get('streak', 1)}д · 📅 {days} дн. · 🏦 {bank_bal:,} 🪙".replace(",", " ")
         )
-        count += 1
-        if count >= 30:
-            lines.append("<i>... и другие пары</i>\n")
-            break
 
-    lines.append(f"Всего союзов: <b>{len(rels)}</b>")
-    lines.append("💡 <i>Чтобы посмотреть карточку своей пары — напишите <code>отн</code></i>")
+    my_pos = next((idx for idx, r in enumerate(rels, 1) if viewer_id in (r["user1_id"], r["user2_id"])), None)
+    lines.append("\n✦ ══════════════════════════════ ✦")
+    if my_pos:
+        my_rel = rels[my_pos - 1]
+        lines.append(f"📍 <b>Ваша пара в топе:</b> <b>#{my_pos} место</b> из {len(rels)} (Ур. {my_rel['level']} · {my_rel['xp']:,} ❤️)".replace(",", " "))
+    else:
+        lines.append("💡 <i>Вы пока не в топе — создайте пару командой</i> <code>отн @юзер</code>!")
 
-    await message.reply("\n".join(lines), disable_web_page_preview=True)
+    kb_rows = []
+    if total_pages > 1:
+        nav = []
+        if page > 1:
+            nav.append(InlineKeyboardButton(text="◀️ Назад", callback_data=f"rel_top:{scope}:{page - 1}:{back_rel_id}"))
+        nav.append(InlineKeyboardButton(text=f"{page}/{total_pages}", callback_data=f"rel_top:{scope}:{page}:{back_rel_id}"))
+        if page < total_pages:
+            nav.append(InlineKeyboardButton(text="Далее ▶️", callback_data=f"rel_top:{scope}:{page + 1}:{back_rel_id}"))
+        kb_rows.append(nav)
+
+    if chat_id < 0:
+        next_scope = "chat" if scope != "chat" else "global"
+        toggle_txt = "💬 Только эта беседа" if next_scope == "chat" else "🌍 Весь бот"
+        kb_rows.append([InlineKeyboardButton(text=toggle_txt, callback_data=f"rel_top:{next_scope}:1:{back_rel_id}")])
+
+    foot = []
+    if back_rel_id:
+        foot.append(InlineKeyboardButton(text="💖 Моя пара", callback_data=f"rel_ui:main:{back_rel_id}"))
+    foot.append(InlineKeyboardButton(text="❌ Закрыть", callback_data="rel_ui:close"))
+    kb_rows.append(foot)
+
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=kb_rows)
+
+
+@router.message(Cmd("топ отн", "отн топ", "топ пар", "топ браков", "лучшие пары",
+                    "отн список", "список отн", "отношения список", "список отношений",
+                    "пары", "все отн", "пары чата", section=S_REL,
+                    usage="топ отн", desc="🏆 Рейтинг всех пар: кто на 1 месте по уровню и очкам любви"))
+async def cmd_relations_list(message: Message, bot: Bot, **kw):
+    default_scope = "chat" if message.chat.type in {"group", "supergroup"} else "global"
+    rels = await db.get_user_relationships(message.from_user.id)
+    back_rel_id = rels[0]["id"] if rels else 0
+    text, kb = await _render_rel_top_view(message.chat.id, message.from_user.id, scope=default_scope, page=1, back_rel_id=back_rel_id)
+    await message.reply(text, reply_markup=kb, disable_web_page_preview=True)
+
+
+@router.callback_query(F.data.startswith("rel_top:"))
+async def cb_rel_top(call: CallbackQuery):
+    parts = call.data.split(":")
+    scope = parts[1] if len(parts) > 1 else "global"
+    page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+    back_rel_id = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+    text, kb = await _render_rel_top_view(call.message.chat.id, call.from_user.id, scope=scope, page=page, back_rel_id=back_rel_id)
+    try:
+        await _show_text_panel(call.message, text, kb)
+    except Exception:
+        pass
+    await call.answer()
 
 
 @router.message(Cmd("отн меню", "меню отн", "меню пары", section=S_REL,
@@ -486,8 +743,7 @@ async def cmd_rel_menu(message: Message, bot: Bot, **kw):
         cur_idx = 1
         await db.set_active_rel_idx(me_id, 1)
     rel = rels[cur_idx - 1]
-    card = await format_rel_card(rel, bot, me_id)
-    await message.reply(card, reply_markup=rel_main_keyboard(rel["id"], me_id, len(rels), cur_idx), disable_web_page_preview=True)
+    await _send_or_edit_rel_card(message, rel, bot, me_id, edit=False)
 
 
 @router.callback_query(F.data.startswith("rel_nav:"))
@@ -508,10 +764,8 @@ async def cb_rel_nav(call: CallbackQuery, bot: Bot):
 
     await db.set_active_rel_idx(viewer_id, target_idx)
     rel = rels[target_idx - 1]
-    card = await format_rel_card(rel, bot, viewer_id)
-    kb = rel_main_keyboard(rel["id"], viewer_id, len(rels), target_idx)
     try:
-        await call.message.edit_text(card, reply_markup=kb, disable_web_page_preview=True)
+        await _send_or_edit_rel_card(call.message, rel, bot, viewer_id, edit=True)
     except Exception:
         pass
     await call.answer(f"Пара #{target_idx}")
@@ -545,7 +799,7 @@ async def cb_rel_nav_list(call: CallbackQuery, bot: Bot):
     kb_rows.append([InlineKeyboardButton(text="🔙 Назад к активной паре", callback_data=f"rel_nav:{viewer_id}:{cur_idx}")])
 
     try:
-        await call.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows), disable_web_page_preview=True)
+        await _show_text_panel(call.message, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=kb_rows))
     except Exception:
         pass
     await call.answer()
@@ -568,34 +822,44 @@ async def cb_proposal(call: CallbackQuery, bot: Bot):
         return await call.answer()
 
     rel_id = await db.create_relationship(from_id, to_id)
+    await get_world_state(rel_id, call.message.chat.id)
+    await add_history(rel_id, from_id, "💍 Союз зарегистрирован (+100 💓 Пульса)")
     u1 = await db.get_user(from_id)
     u2 = await db.get_user(to_id)
-    n1 = u1["first_name"] or str(from_id)
-    n2 = u2["first_name"] or str(to_id)
+    n1 = (u1["first_name"] if u1 else None) or str(from_id)
+    n2 = (u2["first_name"] if u2 else None) or str(to_id)
 
     gifts_sum, gifts_cnt = await db.get_wedding_gifts_stats(rel_id)
     wedding_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎁 Поздравить (1 000 🪙)", callback_data=f"rel_gift:{rel_id}:1000")],
-        [InlineKeyboardButton(text="💖 Открыть меню пары", callback_data=f"rel_ui:main:{rel_id}")]
+        [
+            InlineKeyboardButton(text="💖 Меню союза", callback_data=f"rel_ui:main:{rel_id}"),
+            InlineKeyboardButton(text="🏠 Дом пары", callback_data=f"rel_w:home:{rel_id}"),
+        ],
+        [InlineKeyboardButton(text="🎁 Поздравить (1 000 🌑)", callback_data=f"rel_gift:{rel_id}:1000")],
     ])
 
-    d_str = time.strftime('%d.%m.%Y')
-    await call.message.edit_text(
-        f"📜 💍 <b>СВАДЕБНЫЙ СЕРТИФИКАТ ЛЮБВИ</b> 💍 📜\n"
-        f"✦ ══════════════════════════════ ✦\n"
-        f"В этот прекрасный день соединились два любящих сердца!\n\n"
-        f"👰 <b>Невеста / Избранник:</b> {mention_id(from_id, n1)}\n"
-        f"🤵 <b>Жених / Избранник:</b> {mention_id(to_id, n2)}\n"
-        f"📅 <b>Дата бракосочетания:</b> {d_str}\n"
-        f"💞 <b>Официальный статус:</b> Законный брак чата\n"
-        f"✦ ══════════════════════════════ ✦\n\n"
-        f"Вам открыт <b>1-й уровень пары</b>! Используйте <code>отн</code>, "
-        f"делайте комплименты и копите средства в <code>семейный банк</code>! ❤️\n\n"
-        f"🔔 <i>Гости свадьбы могут осыпать молодых монетами кнопкой ниже!</i>\n"
-        f"🎁 <b>Подарков в семейный сейф:</b> <code>{gifts_sum:,} 🌑</code> <i>(поздравили: {gifts_cnt} гостей)</i>",
-        reply_markup=wedding_kb,
-        disable_web_page_preview=True)
-    await call.answer("Поздравляем со свадьбой! 💍", show_alert=True)
+    caption = (
+        f"💍 {mention_id(from_id, n1)} и {mention_id(to_id, n2)} теперь пара!\n\n"
+        f"💓 <b>У вас 100 Пульса.</b> Его приносят действия (<code>отн действия</code>), близость и дом, "
+        f"а раз в сутки часть уходит на поддержку связи ({DAILY_BASE_UPKEEP} 💓).\n"
+        f"🌸 <b>Всё, что вы делаете вместе, даёт Гармонию</b> — от неё растёт уровень союза и бонус к бизнесам!\n"
+        f"🎁 <i>Поздравлений в сейф: {gifts_sum:,} 🌑 ({gifts_cnt})</i>"
+    ).replace(",", " ")
+
+    try:
+        jpg = await generate_union_certificate(bot, rel_id, from_id, n1, to_id, n2, int(time.time()))
+        await call.message.answer_photo(
+            BufferedInputFile(jpg, filename="moxxi_union_cert.jpg"),
+            caption=caption,
+            reply_markup=wedding_kb,
+        )
+        try:
+            await call.message.delete()
+        except Exception:
+            pass
+    except Exception:
+        await call.message.edit_text(caption, reply_markup=wedding_kb, disable_web_page_preview=True)
+    await call.answer("Поздравляем с новым союзом! 💍", show_alert=True)
 
 
 @router.message(Cmd("развод", "отн развод", "расторгнуть", "расстаться", section=S_REL,
@@ -633,6 +897,18 @@ async def cmd_divorce(message: Message, bot: Bot, args: str = "", **kw):
     other_id = get_other_id(target_rel, me_id)
     partner = await db.get_user(other_id)
     pname = partner["first_name"] or str(other_id)
+
+    try:
+        from core_rel_world import ensure_rel_world_tables, get_world_state
+        await ensure_rel_world_tables()
+        st = await get_world_state(target_rel["id"])
+        await db.execute(
+            "INSERT INTO rel_archive(user1_id, user2_id, level, warmth, created_ts, ended_ts) VALUES (?,?,?,?,?,?)",
+            (target_rel["user1_id"], target_rel["user2_id"], int(target_rel.get("level") or 1),
+             int(st.get("warmth") or 0), int(target_rel.get("created_at") or 0), int(time.time())),
+        )
+    except Exception:
+        pass
 
     await db.delete_relationship(target_rel["id"])
     await db.set_active_rel_idx(me_id, 1)
@@ -873,6 +1149,10 @@ async def process_rel_action(message: Message, bot: Bot, action_key: str, **kw):
 
     earned_xp = xp + bonus_xp
     new_xp, new_lvl, lvl_up = await db.add_rel_xp(rel["id"], earned_xp)
+    sparks_gain = max(12, earned_xp + 10)
+    warmth_gain = max(8, earned_xp)
+    await add_sparks_warmth(rel["id"], sparks_delta=sparks_gain, warmth_delta=warmth_gain, season_delta=1, chat_id=message.chat.id)
+    done_q = await advance_quest(rel["id"], ["daily_pair", "weekly_love"], 1)
 
     details = ACTION_DETAILS.get(action_key, {})
     phrases = details.get("phrases", [])
@@ -900,10 +1180,11 @@ async def process_rel_action(message: Message, bot: Bot, action_key: str, **kw):
 
     reply_text = (
         f"{main_action_line}\n\n"
-        f"💖 Получено: <b>+{earned_xp} любви</b>{vip_badge}\n"
-        f"🌑 Потрачено: <b>{cost} 🌑</b>\n"
-        f"✨ Всего любви: <b>{new_xp}</b> (Уровень {new_lvl})"
+        f"☀️ Тепло: <b>+{warmth_gain}</b> · 🔥 Искры: <b>+{sparks_gain}</b>{vip_badge}\n"
+        f"💖 Любовь: <b>+{earned_xp}</b> (Всего {new_xp}, Ур. {new_lvl}) · 🌑 -{cost} 🌑"
     )
+    for _qk, qrew in done_q:
+        reply_text += f"\n🎯 <b>Задание пары выполнено!</b> +{qrew} 🔥"
 
     if lvl_up:
         reply_text += (
@@ -1219,26 +1500,56 @@ async def cb_rel_ui(call: CallbackQuery, bot: Bot):
         return await call.answer("Это меню чужой пары! 🔒", show_alert=True)
 
     back_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🔙 Назад в меню", callback_data=f"rel_ui:main:{rel_id}")]
+        [InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")]
     ])
 
     if action == "main":
-        user_rels = await db.get_user_relationships(call.from_user.id)
-        cur_idx = next((i + 1 for i, r in enumerate(user_rels) if r["id"] == rel["id"]), 1)
-        text = await format_rel_card(rel, bot, call.from_user.id)
-        await call.message.edit_text(text, reply_markup=rel_main_keyboard(rel_id, call.from_user.id, len(user_rels), cur_idx), disable_web_page_preview=True)
+        await _send_or_edit_rel_card(call.message, rel, bot, call.from_user.id, edit=True)
+        return await call.answer()
+
+    elif action == "bg":
+        empire = await get_rel_empire(rel_id)
+        new_bg = (int(empire.get("bg_style", 0) or 0) + 1) % len(BG_THEMES)
+        await db.execute("UPDATE rel_empire SET bg_style=? WHERE rel_id=?", (new_bg, rel_id))
+        await _send_or_edit_rel_card(call.message, rel, bot, call.from_user.id, edit=True)
+        return await call.answer(f"🎨 Фон изменён: {BG_THEMES[new_bg]['name']}", show_alert=True)
+
+    elif action == "streak":
+        empire = await get_rel_empire(rel_id)
+        today = datetime.now(MSK_TZ).strftime("%Y-%m-%d")
+        if empire.get("streak_day") == today:
+            return await call.answer(f"🔥 Огонёк уже продлён сегодня! ({empire.get('streak', 1)} дн. подряд)", show_alert=True)
+        new_streak = int(empire.get("streak", 1) or 1) + 1
+        await db.execute("UPDATE rel_empire SET streak=?, streak_day=? WHERE rel_id=?", (new_streak, today, rel_id))
+        await db.add_rel_xp(rel_id, 35)
+        try:
+            from h_winter_event import is_winter_active
+            if is_winter_active():
+                await db.add_user_snowflakes(rel["user1_id"], 5)
+                await db.add_user_snowflakes(rel["user2_id"], 5)
+                snow_note = " и +5 ❄️ обоим!"
+            else:
+                snow_note = "!"
+        except Exception:
+            snow_note = "!"
+        rel = await db.get_rel_by_id(rel_id) or rel
+        await _send_or_edit_rel_card(call.message, rel, bot, call.from_user.id, edit=True)
+        return await call.answer(f"🔥 Огонёк продлён до {new_streak} дн.! +35 ❤️{snow_note}", show_alert=True)
+
+    elif action == "top":
+        scope = "chat" if call.message.chat.type in {"group", "supergroup"} else "global"
+        text, kb = await _render_rel_top_view(call.message.chat.id, call.from_user.id, scope=scope, page=1, back_rel_id=rel_id)
+        await _show_text_panel(call.message, text, kb)
         return await call.answer()
 
     elif action == "acts":
-        # Список доступных действий по уровням
         lines = [f"📜 <b>Доступные действия пары (Ваш Ур. {rel['level']}):</b>\n"]
         for k, (name, emoji, xp, cost, cd, lvl, _) in REL_ACTIONS.items():
             status = "✅" if rel["level"] >= lvl else f"🔒 (с {lvl} ур.)"
             left = await db.get_rel_cooldown_left(rel_id, call.from_user.id, k, cd)
             cd_s = f"⏳ {human_period(left)}" if left > 0 else "🟢 Готово"
-            lines.append(f"{status} {emoji} <b>{name}</b> (+{xp} любви)\n   🌑 {cost} 🌑 · {human_period(cd)} · {cd_s}")
-
-        await call.message.edit_text("\n".join(lines), reply_markup=back_kb)
+            lines.append(f"{status} {emoji} <b>{name}</b> (+{xp} ❤️)\n   🪙 {cost} 🪙 · {human_period(cd)} · {cd_s}")
+        await _show_text_panel(call.message, "\n".join(lines), back_kb)
         return await call.answer()
 
     elif action == "prop":
@@ -1246,63 +1557,246 @@ async def cb_rel_ui(call: CallbackQuery, bot: Bot):
         if not props:
             text = ("🏠 <b>Совместное имущество пары</b>\n\n"
                     "У вас пока нет купленного имущества.\n"
-                    "Загляните в 🛍 <b>Магазин пары</b>, чтобы приобрести недвижимость или транспорт!")
+                    "Загляните в 💍 <b>Кольца/Шоп</b>, чтобы приобрести недвижимость или транспорт!")
         else:
             lines = ["🏠 <b>Совместное имущество пары:</b>\n"]
             for p in props:
                 d = time.strftime('%d.%m.%Y', time.localtime(p['bought_at']))
-                lines.append(f"• {p['item_name']} — куплено {d} за {p['price']:,} 🌑")
+                lines.append(f"• {p['item_name']} — куплено {d} за {p['price']:,} 🪙".replace(",", " "))
             text = "\n".join(lines)
-        await call.message.edit_text(text, reply_markup=back_kb)
+        await _show_text_panel(call.message, text, back_kb)
         return await call.answer()
 
     elif action == "kids":
-        from h_children import format_child_card, child_main_keyboard
+        from h_children import get_child_current_stats, get_child_life
         kids = await db.get_rel_children(rel_id)
         if not kids:
-            text = ("👶 <b>Дети пары</b>\n\n"
+            text = ("👶 <b>Дети 2.0 — Воспитание и Жизнь</b>\n\n"
                     "У вашей пары пока нет детей.\n"
-                    "С 3-го уровня отношений вы можете завести ребенка командой:\n"
-                    "• <code>родить мальчика [Имя]</code> (или: <code>усыновить [Имя]</code>)\n"
-                    "• <code>родить девочку [Имя]</code> (или: <code>удочерить [Имя]</code>)\n"
-                    "Или просто: <code>родить [Имя]</code> — и выберите пол кнопками!")
-            await call.message.edit_text(text, reply_markup=back_kb)
+                    "С 3-го уровня отношений заведите малыша (время идёт x3: 1 мин = 3 мин, "
+                    "покупайте молоко/кашу и ведите в садик/школу!):\n"
+                    "• <code>родить мальчика [Имя]</code>\n"
+                    "• <code>родить девочку [Имя]</code>")
+            await _show_text_panel(call.message, text, back_kb)
             return await call.answer()
-        else:
-            u1 = await db.get_user(rel["user1_id"])
-            u2 = await db.get_user(rel["user2_id"])
-            n1 = u1["first_name"] or str(rel["user1_id"])
-            n2 = u2["first_name"] or str(rel["user2_id"])
-            parent_names = f"{mention_id(rel['user1_id'], n1)} & {mention_id(rel['user2_id'], n2)}"
-            child = kids[0]
-            text = format_child_card(child, parent_names)
-            kb = child_main_keyboard(child["id"], rel_id, 0, len(kids))
-            await call.message.edit_text(text, reply_markup=kb)
-            return await call.answer()
+        kids_lines = []
+        for ch in kids:
+            st = get_child_current_stats(ch)
+            lf = await get_child_life(ch["id"])
+            place = "🎓 Взрослый/Работа" if lf.get("adult_job") else ("🎒 Школа" if lf.get("school") else ("🏫 Детсад" if lf.get("kindergarten") else "🏠 Дома"))
+            kids_lines.append(
+                f"• 👶 <b>{html.escape(ch['name'])}</b> ({ch['gender']})\n"
+                f"   🎂 Срок: <b>{st['age_text']}</b> · {place} · 🍼 Сытость: <b>{st['satiety']}%</b>"
+            )
+        first_kid = kids[0]
+        text = (
+            f"👶 <b>ДЕТИ 2.0 — СЕМЬЯ И ВОСПИТАНИЕ</b>\n"
+            f"⏱ <i>Скорость жизни ребёнка: 1 реальная мин = 3 мин у малыша</i>\n\n"
+            + "\n".join(kids_lines) + "\n\n"
+            f"🍼 Покупайте молоко, смесь и кашу, следите за сытостью и ведите малыша в садик (с 3 лет) и школу (с 7 лет)!"
+        )
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🥛 Купить молоко / Покормить", callback_data=f"kid_cat:feed:{first_kid['id']}:{rel_id}:0")],
+            [InlineKeyboardButton(text="🏫 Профиль / Садик / Школа", callback_data=f"rel_emp:kids_care:{rel_id}")],
+            [InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")],
+        ])
+        await _show_text_panel(call.message, text, kb)
+        return await call.answer()
 
     elif action == "bank":
-        bank_bal = await db.get_rel_bank(rel_id)
+        empire = await get_rel_empire(rel_id)
+        bank_bal, interest = await db.get_rel_bank_with_interest(rel_id)
         gifts_sum, gifts_cnt = await db.get_wedding_gifts_stats(rel_id)
+        ring_info = await _get_rel_ring_info(rel_id)
+        rate = 1.0 + (ring_info["bank_bonus"] if ring_info else 0.0)
+        now = int(time.time())
+        sh_left = max(0, int(empire.get("shield_until", 0) or 0) - now)
+        sh_txt = f"🟢 Активен ещё <b>{hms(sh_left)}</b>" if sh_left > 0 else f"⚪️ Выкл (цена 24ч: {SHIELD_24H_PRICE:,} 🪙)".replace(",", " ")
         text = (
-            f"🏦 <b>СЕМЕЙНЫЙ БАНК ПАРЫ</b> 💰\n\n"
-            f"💵 Баланс совместной казны: <b>{bank_bal:,} 🌑</b>\n"
-            f"🎁 Подарков от гостей со свадьбы: <b>{gifts_sum:,} 🌑</b> (гостей: {gifts_cnt})\n\n"
-            f"💡 <i>Любой из супругов может вносить и снимать средства:</i>\n"
-            f"• <code>семейный банк положить [сумма]</code>\n"
-            f"• <code>семейный банк снять [сумма]</code>"
-        )
-        await call.message.edit_text(text, reply_markup=back_kb)
+            f"🏦 <b>ОБЩАК ПАРЫ И ЗАЩИТА</b> 💰\n\n"
+            f"💵 В сейфе пары: <b>{bank_bal:,} 🪙</b> (+{rate:.1f}%/день)\n"
+            f"🎁 Свадебных подарков: <b>{gifts_sum:,} 🪙</b> (гостей: {gifts_cnt})\n"
+            f"🛡️ Общий щит от краж: {sh_txt}\n\n"
+            f"💡 <i>Команды:</i> <code>семейный банк положить/снять [сумма]</code>"
+        ).replace(",", " ")
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="➕ Внести 100k", callback_data=f"rel_emp:dep:{rel_id}:100000"),
+                InlineKeyboardButton(text="➕ Внести 1M", callback_data=f"rel_emp:dep:{rel_id}:1000000"),
+            ],
+            [InlineKeyboardButton(text=f"🛡️ Включить Щит 24ч ({SHIELD_24H_PRICE:,} 🪙)".replace(",", " "), callback_data=f"rel_emp:shield:{rel_id}")],
+            [InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")],
+        ])
+        await _show_text_panel(call.message, text, kb)
+        return await call.answer()
+
+    elif action == "biz":
+        empire = await get_rel_empire(rel_id)
+        biz_lvl = int(empire.get("biz_level", 0) or 0)
+        if biz_lvl <= 0:
+            meta1 = COUPLE_BIZ_LEVELS[1]
+            text = (
+                f"🏭 <b>СОВМЕСТНЫЙ БИЗНЕС ПАРЫ</b>\n\n"
+                f"🎰 <b>Неоновый Отель-Казино Пары</b>\n"
+                f"Доход на 1 уровне: <b>+{meta1['income']:,} 🪙/час</b> (делится 50/50 обоим супругам!)\n"
+                f"Склад: <b>{meta1['cap']:,} 🪙</b>\n"
+                f"💰 Цена открытия: <b>{meta1['cost']:,} 🪙</b> (с личного баланса или общака)"
+            ).replace(",", " ")
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text=f"🛒 Открыть Отель ({meta1['cost']:,} 🪙)".replace(",", " "), callback_data=f"rel_emp:biz_upg:{rel_id}")],
+                [InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")],
+            ])
+        else:
+            acc, inc, cap = calc_couple_biz_accumulated(empire)
+            next_meta = COUPLE_BIZ_LEVELS.get(biz_lvl + 1)
+            upg_txt = (
+                f"⬆️ След. ур. {biz_lvl+1}/10: <b>+{next_meta['income']:,} 🪙/ч</b> за <b>{next_meta['cost']:,} 🪙</b>".replace(",", " ")
+                if next_meta else "👑 <b>Максимальный 10/10 уровень!</b>"
+            )
+            text = (
+                f"🏭 <b>НЕОНОВЫЙ ОТЕЛЬ-КАЗИНО ПАРЫ</b>\n\n"
+                f"⭐ Уровень: <b>{biz_lvl}/10</b>\n"
+                f"💵 Доход: <b>+{inc:,} 🪙/час</b> (при сборе по 50% каждому)\n"
+                f"📦 Накоплено: <b>{acc:,} / {cap:,} 🪙</b>\n\n"
+                f"{upg_txt}"
+            ).replace(",", " ")
+            kb_rows = [[InlineKeyboardButton(text=f"💰 Собрать (+{acc:,} 🪙)".replace(",", " "), callback_data=f"rel_emp:biz_col:{rel_id}")]]
+            if next_meta:
+                kb_rows.append([InlineKeyboardButton(text=f"⬆️ Улучшить ({next_meta['cost']:,} 🪙)".replace(",", " "), callback_data=f"rel_emp:biz_upg:{rel_id}")])
+            kb_rows.append([InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")])
+            kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
+        await _show_text_panel(call.message, text, kb)
         return await call.answer()
 
     elif action == "shop":
-        lines = ["🛍 <b>Магазин имущества для пар</b>\n"]
+        cur_ring = await _get_rel_ring_info(rel_id)
+        lines = [f"💍 <b>ЮВЕЛИРНЫЙ САЛОН И ИМУЩЕСТВО</b>\nТекущее кольцо: <b>{cur_ring['name'] if cur_ring else 'Не надето'}</b>\n"]
+        kb_rows = []
+        for rid, rinfo in RINGS.items():
+            owned = cur_ring and cur_ring["key"] == rinfo["key"]
+            tag = " ✅" if owned else ""
+            lines.append(f"• {rinfo['name']}{tag} — <b>{rinfo['price']:,} 🪙</b>\n  <i>{rinfo['bonus_desc']}</i>".replace(",", " "))
+            if not owned:
+                kb_rows.append([InlineKeyboardButton(text=f"{rinfo['badge']} Купить за {rinfo['price']:,} 🪙".replace(",", " "), callback_data=f"rel_emp:ring:{rel_id}:{rid}")])
+        lines.append("\n🛍 <b>Имущество:</b> <code>отн купить [ключ]</code>")
         for k, (n, e, p, l) in PROPERTY_CATALOG.items():
-            avail = "✅ Доступно" if rel["level"] >= l else f"🔒 С {l} ур."
-            lines.append(f"{e} <b>{n}</b> — <b>{p:,} 🌑</b> ({avail})\n   Купить: <code>отн купить {k}</code>")
-        await call.message.edit_text("\n".join(lines), reply_markup=back_kb)
+            avail = "✅" if rel["level"] >= l else f"🔒 Ур.{l}"
+            lines.append(f"  {e} <b>{n}</b> — {p:,} 🪙 ({avail}) [<code>{k}</code>]".replace(",", " "))
+        kb_rows.append([InlineKeyboardButton(text="🔙 Назад к открытке", callback_data=f"rel_ui:main:{rel_id}")])
+        await _show_text_panel(call.message, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=kb_rows))
         return await call.answer()
 
     await call.answer()
+
+
+@router.callback_query(F.data.startswith("rel_emp:"))
+async def cb_rel_empire(call: CallbackQuery, bot: Bot):
+    parts = call.data.split(":")
+    act = parts[1]
+    rel_id = int(parts[2])
+    rel = await db.get_rel_by_id(rel_id)
+    if not rel:
+        return await call.answer("Отношения не найдены.", show_alert=True)
+    uid = call.from_user.id
+    if uid not in (rel["user1_id"], rel["user2_id"]):
+        return await call.answer("Это меню чужой пары! 🔒", show_alert=True)
+
+    if act == "dep":
+        amt = int(parts[3])
+        bal = await db.get_coins(uid)
+        if bal < amt:
+            return await call.answer(f"❌ Не хватает монет! Нужно {amt:,} 🪙".replace(",", " "), show_alert=True)
+        await db.add_coins(uid, -amt, "family_bank_dep", str(rel_id))
+        await db.add_rel_bank(rel_id, amt)
+        await call.answer(f"✅ Внесено +{amt:,} 🪙 в общак!".replace(",", " "), show_alert=True)
+        call.data = f"rel_ui:bank:{rel_id}"
+        return await cb_rel_ui(call, bot)
+
+    if act == "shield":
+        empire = await get_rel_empire(rel_id)
+        now = int(time.time())
+        if int(empire.get("shield_until", 0) or 0) > now:
+            return await call.answer("🛡️ Щит пары уже активен!", show_alert=True)
+        bank_bal = await db.get_rel_bank(rel_id)
+        if bank_bal >= SHIELD_24H_PRICE:
+            await db.add_rel_bank(rel_id, -SHIELD_24H_PRICE)
+        else:
+            bal = await db.get_coins(uid)
+            if bal < SHIELD_24H_PRICE:
+                return await call.answer(f"❌ Нужно {SHIELD_24H_PRICE:,} 🪙 (в общаке или на руках)!".replace(",", " "), show_alert=True)
+            await db.add_coins(uid, -SHIELD_24H_PRICE, "rel_shield")
+        await db.execute("UPDATE rel_empire SET shield_until=? WHERE rel_id=?", (now + 86400, rel_id))
+        await call.answer("🛡️ Общий щит пары активирован на 24 часа для обоих!", show_alert=True)
+        call.data = f"rel_ui:bank:{rel_id}"
+        return await cb_rel_ui(call, bot)
+
+    if act == "biz_upg":
+        empire = await get_rel_empire(rel_id)
+        cur_lvl = int(empire.get("biz_level", 0) or 0)
+        nxt = COUPLE_BIZ_LEVELS.get(cur_lvl + 1)
+        if not nxt:
+            return await call.answer("👑 Уже максимальный 10 уровень!", show_alert=True)
+        cost = nxt["cost"]
+        bank_bal = await db.get_rel_bank(rel_id)
+        if bank_bal >= cost:
+            await db.add_rel_bank(rel_id, -cost)
+        else:
+            bal = await db.get_coins(uid)
+            if bal < cost:
+                return await call.answer(f"❌ Нужно {cost:,} 🪙 (в общаке или на балансе)!".replace(",", " "), show_alert=True)
+            await db.add_coins(uid, -cost, "rel_biz_upg")
+        now = int(time.time())
+        if cur_lvl == 0:
+            await db.execute("UPDATE rel_empire SET biz_level=1, biz_last_collect=? WHERE rel_id=?", (now, rel_id))
+        else:
+            await db.execute("UPDATE rel_empire SET biz_level=? WHERE rel_id=?", (cur_lvl + 1, rel_id))
+        await call.answer(f"🏭 Отель пары улучшен до {cur_lvl + 1}/10 уровня!", show_alert=True)
+        call.data = f"rel_ui:biz:{rel_id}"
+        return await cb_rel_ui(call, bot)
+
+    if act == "biz_col":
+        empire = await get_rel_empire(rel_id)
+        acc, _, _ = calc_couple_biz_accumulated(empire)
+        if acc <= 0:
+            return await call.answer("⏳ Прибыль ещё не накопилась!", show_alert=True)
+        half = acc // 2
+        other = acc - half
+        await db.execute("UPDATE rel_empire SET biz_last_collect=? WHERE rel_id=?", (int(time.time()), rel_id))
+        await db.add_coins(rel["user1_id"], half, "rel_biz_income")
+        await db.add_coins(rel["user2_id"], other, "rel_biz_income")
+        await call.answer(f"💰 Собрано {acc:,} 🪙 (по {half:,} 🪙 каждому)!".replace(",", " "), show_alert=True)
+        call.data = f"rel_ui:biz:{rel_id}"
+        return await cb_rel_ui(call, bot)
+
+    if act == "kids_care":
+        from h_children import child_main_keyboard, format_child_card, get_child_life
+        kids = await db.get_rel_children(rel_id)
+        if not kids:
+            return await call.answer("Нет детей!", show_alert=True)
+        u1 = await db.get_user(rel["user1_id"])
+        u2 = await db.get_user(rel["user2_id"])
+        n1 = (u1["first_name"] if u1 else "") or str(rel["user1_id"])
+        n2 = (u2["first_name"] if u2 else "") or str(rel["user2_id"])
+        parent_names = f"{mention_id(rel['user1_id'], n1)} & {mention_id(rel['user2_id'], n2)}"
+        child = kids[0]
+        life = await get_child_life(child["id"])
+        await _show_text_panel(call.message, format_child_card(child, parent_names, life), child_main_keyboard(child["id"], rel_id, 0, len(kids), life))
+        return await call.answer()
+
+    if act == "ring":
+        rid = parts[3]
+        rinfo = RINGS.get(rid)
+        if not rinfo:
+            return await call.answer("Кольцо не найдено", show_alert=True)
+        bal = await db.get_coins(uid)
+        if bal < rinfo["price"]:
+            return await call.answer(f"❌ Не хватает монет! Нужно {rinfo['price']:,} 🪙".replace(",", " "), show_alert=True)
+        await db.add_coins(uid, -rinfo["price"], "buy_ring", rinfo["key"])
+        await db.set_rel_ring(rel_id, rinfo["key"], uid)
+        await db.add_rel_xp(rel_id, max(50, rinfo["price"] // 500))
+        await call.answer(f"💍 Куплено и надето: {rinfo['name']}!", show_alert=True)
+        call.data = f"rel_ui:shop:{rel_id}"
+        return await cb_rel_ui(call, bot)
 
 
 # ================== СВАДЕБНЫЕ ПОДАРКИ, БЫСТРЫЕ ДЕЙСТВИЯ И СЕМЕЙНЫЙ БАНК ==================
@@ -1380,14 +1874,25 @@ async def cb_rel_quick_act(call: CallbackQuery, bot: Bot):
         return await call.answer(f"⏳ Подождите ещё {human_period(left)} перед следующим жестом!", show_alert=True)
 
     await db.set_rel_cooldown(rel_id, me_id, f"q_{action_key}")
-    earned_xp = 15 if action_key == "kiss" else (20 if action_key == "hug" else 30)
+    ring_info = await _get_rel_ring_info(rel_id)
+    base_xp = {"kiss": 20, "hug": 25, "flowers": 35, "date": 45}.get(action_key, 20)
+    earned_xp = int(round(base_xp * (ring_info["love_mult"] if ring_info else 1.0)))
     new_xp, new_lvl, lvl_up = await db.add_rel_xp(rel_id, earned_xp)
+    sparks_gain = max(15, earned_xp)
+    await add_sparks_warmth(rel_id, sparks_delta=sparks_gain, warmth_delta=earned_xp, season_delta=1, chat_id=call.message.chat.id)
+    done_q = await advance_quest(rel_id, ["daily_pair", "weekly_love"], 1)
 
     act_text = {
-        "kiss": f"💋 {mention(call.from_user)} нежно целует в щёчку {mention_id(other_id, other_name)}! (+{earned_xp} ❤️)",
-        "hug": f"🤗 {mention(call.from_user)} крепко и тепло обнимает {mention_id(other_id, other_name)}! (+{earned_xp} ❤️)",
-        "flowers": f"💐 {mention(call.from_user)} дарит ароматные весенние цветы для {mention_id(other_id, other_name)}! (+{earned_xp} ❤️)",
-    }.get(action_key, "❤️ Романтический жест!")
+        "kiss": f"💋 {mention(call.from_user)} нежно целует в щёчку {mention_id(other_id, other_name)}! (+{earned_xp} ☀️, +{sparks_gain} 🔥)",
+        "hug": f"🤗 {mention(call.from_user)} крепко и тепло обнимает {mention_id(other_id, other_name)}! (+{earned_xp} ☀️, +{sparks_gain} 🔥)",
+        "flowers": f"💐 {mention(call.from_user)} дарит ароматные цветы для {mention_id(other_id, other_name)}! (+{earned_xp} ☀️, +{sparks_gain} 🔥)",
+        "date": f"☕️ {mention(call.from_user)} приглашает {mention_id(other_id, other_name)} на романтическое свидание! (+{earned_xp} ☀️, +{sparks_gain} 🔥)",
+    }.get(action_key, f"❤️ {mention(call.from_user)} радует {mention_id(other_id, other_name)}! (+{earned_xp} ☀️, +{sparks_gain} 🔥)")
+    for _qk, qrew in done_q:
+        act_text += f"\n🎯 <b>Задание пары выполнено!</b> +{qrew} 🔥"
+
+    if lvl_up:
+        act_text += f"\n🎉 <b>Уровень пары вырос до {new_lvl}/10!</b>"
 
     await call.message.reply(act_text)
     await call.answer(f"Любовь взаимна! +{earned_xp} ❤️")
@@ -1565,4 +2070,7 @@ async def cmd_friend_remove(message: Message, bot: Bot, args: str = "", **kw):
 
     await db.remove_friend(me_id, uid)
     await message.reply(f"💔 Дружба между вами и {mention_id(uid, name)} прекращена.")
+
+
+router.include_router(world_router)
 

@@ -251,17 +251,32 @@ async def render_list(chat_id: int, kind: str) -> str:
     rows = await db.fetchall(
         f"SELECT * FROM {table} WHERE chat_id=? ORDER BY ts DESC LIMIT 20",
         (chat_id,))
-    if not rows:
+    import core_pending_punish as pending
+    pend_rows = await pending.list_pending(chat_id, kind) if kind in {"ban", "mute", "warn"} else []
+    if not rows and not pend_rows:
         return f"Список {KIND_NAMES.get(kind, kind)} пуст."
-    lines = [f"📋 <b>Список {KIND_NAMES.get(kind, kind)} ({len(rows)}):</b>"]
-    now = int(time.time())
-    for r in rows:
-        u = await db.get_user(r["user_id"])
-        name = u["first_name"] or f"id{r['user_id']}"
-        rem = ""
-        if r.get("until"):
-            left = max(0, r["until"] - now)
-            rem = f" (осталось {human_period(left)})" if left else " (истёк)"
-        lines.append(f"• {mention_id(r['user_id'], name)}{rem} — "
-                     f"<i>{html.escape(r.get('reason') or 'без причины')}</i>")
+    lines: list[str] = []
+    if rows:
+        lines.append(f"📋 <b>Список {KIND_NAMES.get(kind, kind)} ({len(rows)}):</b>")
+        now = int(time.time())
+        for r in rows:
+            u = await db.get_user(r["user_id"])
+            name = (u["first_name"] if u else None) or f"id{r['user_id']}"
+            uname_tag = f" @{html.escape(u['username'])}" if (u and u.get("username")) else ""
+            rem = ""
+            if r.get("until"):
+                left = max(0, r["until"] - now)
+                rem = f" (осталось {human_period(left)})" if left else " (истёк)"
+            lines.append(
+                f"• {mention_id(r['user_id'], name)}{uname_tag} "
+                f"[<code>{r['user_id']}</code>]{rem} — "
+                f"<i>{html.escape(r.get('reason') or 'без причины')}</i>")
+    if pend_rows:
+        if lines:
+            lines.append("")
+        lines.append(f"⏳ <b>Отложенные (по @username, {len(pend_rows)}):</b>")
+        for p in pend_rows:
+            lines.append(
+                f"• @{html.escape(p['username'])} — "
+                f"<i>{html.escape(p.get('reason') or 'без причины')}</i>")
     return "\n".join(lines)
