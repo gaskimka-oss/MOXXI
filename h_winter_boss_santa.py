@@ -99,6 +99,8 @@ async def cmd_krampus(message: Message, **kw):
 async def cmd_hit_krampus(message: Message, bot: Bot, **kw):
     if not is_winter_active():
         return await message.reply("❄️ Босс появится 1 декабря в 00:00 по МСК!")
+    if db.is_winter_frozen():
+        return await message.reply("🧊 Зимний ивент завершился 01.01.2027 в 00:00 МСК — снежинки заморожены! Итоги: <code>нг топ</code>")
 
     uid = message.from_user.id
     now = time.time()
@@ -144,6 +146,8 @@ async def cmd_hit_krampus(message: Message, bot: Bot, **kw):
 async def cb_krampus_hit(call: CallbackQuery, bot: Bot):
     if not is_winter_active():
         return await call.answer("❄️ Босс появится 1 декабря!", show_alert=True)
+    if db.is_winter_frozen():
+        return await call.answer("🧊 Ивент завершён 01.01.2027 00:00 МСК — снежинки заморожены!", show_alert=True)
 
     uid = call.from_user.id
     now = time.time()

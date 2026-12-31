@@ -292,18 +292,20 @@ router.callback_query(F.data.startswith("chat_birthday:"))(birthdays.cheer_birth
 
 
 # ---------------- 50. СЕКРЕТНЫЕ ПРОМОКОДЫ (ТОЛЬКО ВЛАДЕЛЬЦЫ БОТА) ----------------
-@router.message(Cmd("+промо", "+промовип", "+промовип+", "+промовип++", "создать промо", "создать промокод",
+@router.message(Cmd("+промо", "+промовип", "+промовип+", "+промовип++", "+промоопыт", "+промо опыт",
+                    "+промолвл", "+промо лвл", "+промо уровень", "+промо уровни", "создать промо", "создать промокод",
                     rank=0, group_only=False,
-                    usage="+промо [код] [кол-во] [награда / вип / вип++ [дней]]",
-                    desc="🎁 Создать промокод на монеты, VIP или VIP++ (ТОЛЬКО Создатели бота)"))
+                    usage="+промо [код] [кол-во] [награда / опыт N / лвл N / вип / вип++]",
+                    desc="🎁 Создать промокод на монеты, опыт, уровни, VIP или VIP++ (ТОЛЬКО Создатели бота)"))
 async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw):
     import config
+    from utils import parse_amount
     sender_id = message.from_user.id if message.from_user else 0
     if not config.is_bot_owner(sender_id):
         return await message.reply("⛔️ Создавать промокоды могут <b>ТОЛЬКО Создатели бота</b>!\n\nОстальным пользователям и администраторам групп создание промокодов строго запрещено.")
 
     raw_text = (message.text or "").strip()
-    cmd_name = raw_text.split()[0].lower() if raw_text else ""
+    first_word = raw_text.split()[0].lower() if raw_text else ""
     tokens = (args or "").strip().split()
 
     reward_type = "coins"
@@ -312,30 +314,46 @@ async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw)
     reward = 0
     duration_days = 0
 
-    if "вип++" in cmd_name or "vipplus" in cmd_name or "vip++" in cmd_name:
+    if first_word in ("+промовип++", "+промовип+", "vip++", "vip+"):
         reward_type = "vipplus"
-    elif "вип+" in cmd_name or "vip+" in cmd_name:
-        reward_type = "vipplus"
-    elif "вип" in cmd_name or "vip" in cmd_name:
+    elif first_word in ("+промовип", "vip"):
         reward_type = "vip"
+    elif first_word == "+промоопыт":
+        reward_type = "xp"
+    elif first_word == "+промолвл":
+        reward_type = "level"
+
+    # Если вызвано как "+промо опыт ..." / "+промо лвл ..." / "+промо уровень ..."
+    # аргументы (args) начинаются с "опыт"/"лвл"/"уровень" если Cmd матчил "+промо"
+    XP_WORDS = {"опыт", "опыта", "xp", "хп", "exp"}
+    LVL_WORDS = {"лвл", "lvl", "уровень", "уровни", "уровней"}
 
     if not tokens:
         return await message.reply(
             "🎁 <b>Форматы создания промокодов (для Создателей):</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
+            "⚡ <b>На опыт (XP):</b>\n"
+            "• <code>+промо опыт [КОД] [АКТИВАЦИЙ] [ОПЫТ]</code>\n"
+            "👉 <i>Пример:</i> <code>+промо опыт ЗИМА 50 5000</code>\n\n"
+            "🚀 <b>На +уровни (например 20 → 25 LVL):</b>\n"
+            "• <code>+промо лвл [КОД] [АКТИВАЦИЙ] [УРОВНЕЙ]</code>\n"
+            "👉 <i>Пример:</i> <code>+промо лвл АП5 100 5</code>\n\n"
             "🌟 <b>На VIP++ (VIP+ Diamond):</b>\n"
-            "• <code>+промо вип++ [КОД] [АКТИВАЦИЙ] [ДНЕЙ]</code>\n"
-            "👉 <i>Пример:</i> <code>+промо вип++ СУПЕР9 20 9</code>\n\n"
+            "• <code>+промо вип++ [КОД] [АКТИВАЦИЙ] [ДНЕЙ]</code>\n\n"
             "⭐️ <b>На VIP (обычный):</b>\n"
-            "• <code>+промо вип [КОД] [АКТИВАЦИЙ] [ДНЕЙ]</code>\n"
-            "👉 <i>Пример:</i> <code>+промо вип ЛЕТО 20 9</code>\n\n"
+            "• <code>+промо вип [КОД] [АКТИВАЦИЙ] [ДНЕЙ]</code>\n\n"
             "💰 <b>На монеты:</b>\n"
-            "• <code>+промо [КОД] [АКТИВАЦИЙ] [СУММА]</code>\n"
-            "👉 <i>Пример:</i> <code>+промо ВЕСНА 20 5000</code>"
+            "• <code>+промо [КОД] [АКТИВАЦИЙ] [СУММА]</code>"
         )
 
-    # 1. Формат: +промо вип++ [код] [кол-во] [дней]
+    def _int_val(s: str) -> int | None:
+        s_clean = s.lstrip("+")
+        if s_clean.isdigit():
+            return int(s_clean)
+        return parse_amount(s_clean, minimum=1)
+
     p0 = tokens[0].lower()
+    # 1. Префикс типа первым токеном: +промо опыт / лвл / вип / вип++
     if p0 in ("вип", "vip", "вип+", "vip+", "вип++", "vip++", "vipplus"):
         reward_type = "vipplus" if ("+" in p0 or "plus" in p0) else "vip"
         if len(tokens) >= 4 and tokens[2].isdigit() and tokens[3].isdigit():
@@ -349,16 +367,39 @@ async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw)
         else:
             return await message.reply("⚠️ Формат: <code>+промо вип++ КОД 20 9</code> (Код, активаций, дней)")
 
-    # 2. Если команда была "+промовип++" или "+промовип"
+    elif p0 in XP_WORDS | LVL_WORDS:
+        reward_type = "xp" if p0 in XP_WORDS else "level"
+        if len(tokens) >= 4 and tokens[2].isdigit() and (_int_val(tokens[3]) is not None):
+            code = tokens[1].upper()
+            uses = int(tokens[2])
+            reward = _int_val(tokens[3]) or 0
+        elif len(tokens) == 3 and tokens[1].isdigit() and (_int_val(tokens[2]) is not None):
+            prefix = "XP" if reward_type == "xp" else "LVL"
+            code = f"{prefix}{int(time.time()) % 10000}"
+            uses = int(tokens[1])
+            reward = _int_val(tokens[2]) or 0
+        else:
+            ex = "+промо опыт ЗИМА 50 5000" if reward_type == "xp" else "+промо лвл АП5 100 5"
+            return await message.reply(f"⚠️ Формат: <code>{ex}</code> (Код, активаций, значение)")
+
+    # 2. Команда вида +промовип / +промовип++ / +промоопыт / +промолвл
     elif reward_type in ("vip", "vipplus"):
         if len(tokens) >= 3 and tokens[1].isdigit() and tokens[2].isdigit():
             code = tokens[0].upper()
             uses = int(tokens[1])
             duration_days = int(tokens[2])
         else:
-            return await message.reply(f"⚠️ Формат: <code>+{cmd_name} КОД 20 9</code>")
+            return await message.reply(f"⚠️ Формат: <code>{first_word} КОД 20 9</code>")
 
-    # 3. Универсальный формат: +промо [код] [кол-во] вип++ [дней]
+    elif reward_type in ("xp", "level"):
+        if len(tokens) >= 3 and tokens[1].isdigit() and (_int_val(tokens[2]) is not None):
+            code = tokens[0].upper()
+            uses = int(tokens[1])
+            reward = _int_val(tokens[2]) or 0
+        else:
+            return await message.reply(f"⚠️ Формат: <code>{first_word} КОД 50 5</code>")
+
+    # 3. Универсальный формат: +промо [КОД] [КОЛ-ВО] вип++ [ДНЕЙ] / опыт [N] / лвл [N]
     elif len(tokens) >= 4 and tokens[1].isdigit() and tokens[2].lower() in ("вип", "vip", "вип+", "vip+", "вип++", "vip++", "vipplus") and tokens[3].isdigit():
         p2 = tokens[2].lower()
         reward_type = "vipplus" if ("+" in p2 or "plus" in p2) else "vip"
@@ -366,16 +407,25 @@ async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw)
         uses = int(tokens[1])
         duration_days = int(tokens[3])
 
-    # 4. Стандартный промокод на монеты: +промо [код] [кол-во] [награда]
-    elif len(tokens) >= 3 and tokens[1].isdigit() and tokens[2].isdigit():
+    elif len(tokens) >= 4 and tokens[1].isdigit() and tokens[2].lower() in (XP_WORDS | LVL_WORDS) and (_int_val(tokens[3]) is not None):
+        p2 = tokens[2].lower()
+        reward_type = "xp" if p2 in XP_WORDS else "level"
         code = tokens[0].upper()
         uses = int(tokens[1])
-        reward = int(tokens[2])
+        reward = _int_val(tokens[3]) or 0
+
+    # 4. Стандартный промокод на монеты: +промо [код] [кол-во] [награда]
+    elif len(tokens) >= 3 and tokens[1].isdigit() and (_int_val(tokens[2]) is not None):
+        code = tokens[0].upper()
+        uses = int(tokens[1])
+        reward = _int_val(tokens[2]) or 0
         reward_type = "coins"
 
     else:
         return await message.reply(
             "⚠️ <b>Неверный формат команды!</b>\n"
+            "• На опыт: <code>+промо опыт КОД 50 5000</code>\n"
+            "• На уровни: <code>+промо лвл КОД 100 5</code>\n"
             "• На VIP++: <code>+промо вип++ КОД 20 9</code>\n"
             "• На VIP: <code>+промо вип КОД 20 9</code>\n"
             "• На монеты: <code>+промо КОД 20 5000</code>"
@@ -383,6 +433,8 @@ async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw)
 
     if uses <= 0:
         return await message.reply("❌ Число активаций должно быть больше 0!")
+    if reward_type in ("coins", "xp", "level") and reward <= 0:
+        return await message.reply("❌ Награда должна быть больше 0!")
 
     now = int(time.time())
 
@@ -401,6 +453,10 @@ async def cmd_create_promocode(message: Message, bot: Bot, args: str = "", **kw)
         reward_desc = f"🌟 <b>VIP+ Diamond (VIP++) на {duration_days} дней</b>"
     elif reward_type == "vip":
         reward_desc = f"⭐️ <b>VIP на {duration_days} дней</b>"
+    elif reward_type == "xp":
+        reward_desc = f"⚡ <b>+{reward:,} XP игрового опыта</b>"
+    elif reward_type == "level":
+        reward_desc = f"🚀 <b>+{reward} уровней (LVL)</b> каждому <i>(например 20 → {20 + reward} LVL)</i>"
     else:
         reward_desc = f"💰 <b>+{reward:,} монет</b>"
 
@@ -440,6 +496,10 @@ async def cb_broadcast_promocode(cq: CallbackQuery, bot: Bot):
         rew_info = f"🌟 <b>VIP++ на {duration_days} дней</b>"
     elif reward_type == "vip":
         rew_info = f"⭐️ <b>VIP на {duration_days} дней</b>"
+    elif reward_type == "xp":
+        rew_info = f"⚡ <b>+{row['reward']:,} XP опыта</b>"
+    elif reward_type in ("level", "lvl", "levels"):
+        rew_info = f"🚀 <b>+{row['reward']} уровней (LVL)</b>"
     else:
         rew_info = f"💰 <b>+{row['reward']:,} монет</b>"
 
@@ -498,6 +558,10 @@ async def cmd_broadcast_promocode(message: Message, bot: Bot, args: str = "", **
         rew_info = f"🌟 <b>VIP++ на {duration_days} дней</b>"
     elif reward_type == "vip":
         rew_info = f"⭐️ <b>VIP на {duration_days} дней</b>"
+    elif reward_type == "xp":
+        rew_info = f"⚡ <b>+{row['reward']:,} XP опыта</b>"
+    elif reward_type in ("level", "lvl", "levels"):
+        rew_info = f"🚀 <b>+{row['reward']} уровней (LVL)</b>"
     else:
         rew_info = f"💰 <b>+{row['reward']:,} монет</b>"
 
@@ -586,9 +650,27 @@ async def cmd_activate_promocode(message: Message, bot: Bot, args: str = "", **k
             f"• Повышенные бонусы и лимиты переводов\n"
             f"• Золотая звезда VIP в профиле!"
         )
+    elif reward_type == "xp":
+        old_lvl, new_lvl, new_xp = await db.grant_xp_promo(uid, int(row["reward"]))
+        lvl_line = (
+            f"\n🚀 <b>Уровень повышен:</b> <b>{old_lvl} → {new_lvl} LVL</b>!"
+            if new_lvl > old_lvl else f"\n📈 <b>Текущий уровень:</b> <b>{new_lvl} LVL</b>"
+        )
+        reward_text = f"⚡ Вам начислено: <b>+{int(row['reward']):,} XP опыта</b>!{lvl_line}"
+        short_rew = f"⚡ +{int(row['reward']):,} XP"
+    elif reward_type in ("level", "lvl", "levels"):
+        plus_lvls = max(1, int(row["reward"]))
+        old_lvl, new_lvl, xp_added = await db.grant_levels_promo(uid, plus_lvls)
+        reward_text = (
+            f"🚀 Вам начислено: <b>+{plus_lvls} уровней</b>!\n"
+            f"📈 <b>Ваш уровень:</b> <b>{old_lvl} → {new_lvl} LVL</b> "
+            f"<i>(+{xp_added:,} XP)</i>"
+        )
+        short_rew = f"🚀 +{plus_lvls} LVL ({old_lvl} → {new_lvl})"
     else:
         await db.add_coins(uid, row["reward"], "promocode_reward", code)
         reward_text = f"💰 Вам начислено: <b>+{row['reward']:,} монет</b> на баланс!"
+        short_rew = f"💰 +{row['reward']:,} монет"
 
     if rem > 0:
         await message.reply(
@@ -611,12 +693,18 @@ async def cmd_activate_promocode(message: Message, bot: Bot, args: str = "", **k
         creator_id = row.get("created_by") or config.OWNER_ID
         chat_title = message.chat.title or "Личные сообщения"
         if creator_id:
+            if reward_type == "vipplus":
+                adm_rew = f"🌟 VIP++ ({duration_days} дн.)"
+            elif reward_type == "vip":
+                adm_rew = f"⭐️ VIP ({duration_days} дн.)"
+            else:
+                adm_rew = short_rew
             if rem > 0:
                 await bot.send_message(
                     creator_id,
                     f"🎟️ <b>Активация промокода <code>{code}</code>!</b>\n"
                     f"💬 Чат: «{chat_title}»\n"
-                    f"💰 Награда: +{row['reward']:,} монет\n"
+                    f"🎁 Награда: {adm_rew}\n"
                     f"⏳ <b>Осталось: {rem} шт.</b>"
                 )
             else:

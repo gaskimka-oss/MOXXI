@@ -1138,6 +1138,11 @@ async def cb_buy(call: CallbackQuery, bot: Bot):
 @router.pre_checkout_query()
 async def pre_checkout(q: PreCheckoutQuery, bot: Bot):
     payload = q.invoice_payload or ""
+    if payload.startswith(("skip_quest:", "snowflakes:")) and db.is_winter_frozen():
+        return await bot.answer_pre_checkout_query(
+            q.id, ok=False,
+            error_message="Новогодний ивент завершился 01.01.2027 в 00:00 МСК — снежинки и задания заморожены!"
+        )
     if payload.startswith(("skip_quest:", "snowflakes:", "act_shop:", "citem:")):
         return await bot.answer_pre_checkout_query(q.id, ok=True)
     raw_key = payload.split(":")[-1]

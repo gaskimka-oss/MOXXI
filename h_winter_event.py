@@ -30,8 +30,20 @@ router = Router(name="winter_event")
 # Временные метки (Europe/Moscow, UTC+3)
 # 1 декабря 2026, 00:00:00 MSK
 WINTER_START_TS = 1796072400
-# 2 января 2027, 00:00:00 MSK
-WINTER_END_TS   = 1798837200
+# 1 января 2027, 00:00:00 MSK (стоп и полная заморозка снежинок)
+WINTER_END_TS   = db.WINTER_FREEZE_TS
+
+
+def is_winter_frozen() -> bool:
+    """Проверяет, наступило ли 01.01.2027 00:00 МСК (сбор снежинок и ёлки заморожены)."""
+    return db.is_winter_frozen()
+
+
+FROZEN_NOTICE = (
+    "🧊 <b>Новогодний ивент завершился 01.01.2027 в 00:00 МСК!</b>\n"
+    "Все снежинки, ёлки и задания заморожены для подведения итогов.\n"
+    "🏆 Посмотреть победителя и финальную таблицу: <code>нг топ</code>"
+)
 
 # Кулдаун на украшение/полив ёлки (3 часа)
 TREE_DECORATE_CD = 3 * 3600
@@ -154,7 +166,12 @@ async def cmd_winter_test_off(message: Message, **kw):
 # НОВОГОДНЯЯ ЁЛКА В ГРУППАХ
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _tree_keyboard(quests: list[dict]) -> InlineKeyboardMarkup:
+def _tree_keyboard(quests: list[dict], frozen: bool = False) -> InlineKeyboardMarkup:
+    if frozen:
+        return InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🏆 Итоги: Битва за Буст 10 LVL", callback_data="tree_top")],
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data="tree_refresh")],
+        ])
     buttons = [
         [InlineKeyboardButton(text="✨ Нарядить ёлку (+❄️ и 🪙)", callback_data="tree_decorate")]
     ]
@@ -183,7 +200,8 @@ async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineK
     rank, _ = await db.get_winter_chat_rank(chat_id)
     quests = await db.init_chat_quests_if_empty(chat_id)
     stage_name = _get_tree_stage_name(tree_lvl)
-    time_left = time_until_str(WINTER_END_TS)
+    frozen = is_winter_frozen()
+    time_left = "ЗАМОРОЖЕНО (01.01.2027 00:00 МСК)" if frozen else time_until_str(WINTER_END_TS)
 
     last_decor = await db.fetchone(
         "SELECT user_id, last_name, last_ts FROM tree_decorations WHERE chat_id=? ORDER BY last_ts DESC LIMIT 1",
@@ -206,7 +224,9 @@ async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineK
         stars = q_meta["stars"] if q_meta else 15
         reward = q_meta["reward_flakes"] if q_meta else 50
 
-        if q["completed"]:
+        if frozen:
+            quest_lines.append(f"  🧊 <b>{desc}</b> — <b>ЗАМОРОЖЕНО</b> (<code>{q['progress']}/{q['goal']}</code>)")
+        elif q["completed"]:
             quest_lines.append(f"  🔴 <b>{desc}</b> — <b>ЗАКРЫТО</b> (+{reward} ❄️)")
         else:
             bar = _render_progress_bar(q['progress'], q['goal'], length=6)
@@ -216,21 +236,36 @@ async def _render_tree_card(chat_id: int, chat_title: str) -> tuple[str, InlineK
     tree_buff_pct = tree_lvl * 5
     safe_title = html.escape((chat_title or "Беседа")[:40])
 
+    if frozen:
+        status_hdr = "🧊 <b>ИВЕНТ ЗАВЕРШЁН И ЗАМОРОЖЕН (01.01.2027 00:00 МСК)</b>\n"
+        timer_line = "❄️ <b>Статус:</b> <b>ЗАМОРОЖЕНО</b> <i>(итоги зафиксированы)</i>\n\n"
+        footer_line = (
+            "🧊 <i>Наряжать ёлку, выполнять задания и получать снежки больше нельзя.\n"
+            "🏆 Итоги и победители доступны по команде</i> <code>нг топ</code>"
+        )
+    else:
+        status_hdr = ""
+        timer_line = f"⏳ <b>До финала:</b> <b>{time_left}</b> <i>(1 янв 00:00 МСК)</i>\n\n"
+        footer_line = (
+            "🎁 <b>Награда за круг:</b> +250 ❄️ и +1 Уровень Ёлки!\n"
+            "💡 <i>Жми «✨ Нарядить ёлку» раз в 3 ч или пиши</i> <code>нарядить елку</code>"
+        )
+
     text = (
         f"🎄 <b>НОВОГОДНЯЯ ЁЛКА БЕСЕДЫ</b> «<b>{safe_title}</b>»\n"
+        f"{status_hdr}"
         f"🏷 <b>Стадия:</b> {stage_name}\n"
         f"✦ ══════════════════════════════ ✦\n"
         f"⭐ <b>Уровень:</b> {tree_lvl}/10 [{tree_bar}]\n"
         f"❄️ <b>Снежинки:</b> <b>{flakes:,} ❄️</b> · ✨ <b>Бонус:</b> <b>+{tree_buff_pct}% к ❄️</b>\n"
         f"{last_decor_line}"
         f"🏆 <b>Битва за Буст:</b> <b>#{rank}</b>\n"
-        f"⏳ <b>До финала:</b> <b>{time_left}</b> <i>(2 янв 00:00 МСК)</i>\n\n"
-        f"📜 <b>ЗАДАНИЯ КРУГА</b> <i>(🟢 активны · 🔴 закрыты)</i>:\n"
+        f"{timer_line}"
+        f"📜 <b>ЗАДАНИЯ КРУГА</b> <i>({'🧊 ивент закрыт' if frozen else '🟢 активны · 🔴 закрыты'})</i>:\n"
         + "\n".join(quest_lines) + "\n\n"
-        f"🎁 <b>Награда за круг:</b> +250 ❄️ и +1 Уровень Ёлки!\n"
-        f"💡 <i>Жми «✨ Нарядить ёлку» раз в 3 ч или пиши</i> <code>нарядить елку</code>"
+        + footer_line
     )
-    return text, _tree_keyboard(quests), tree_lvl
+    return text, _tree_keyboard(quests, frozen=frozen), tree_lvl
 
 
 async def _send_or_update_tree_msg(
@@ -323,6 +358,8 @@ async def cmd_tree(message: Message, **kw):
 
 async def _decorate_tree_action(chat_id: int, uid: int, user_name: str) -> tuple[bool, str]:
     """Украсить/полить ёлку беседы (раз в 3 часа). Возвращает (ok, сообщение)."""
+    if is_winter_frozen():
+        return False, "🧊 Ивент завершён и заморожен 01.01.2027 в 00:00 МСК — наряжать ёлку и получать снежки больше нельзя! Итоги: нг топ"
     await _init_tree_decor_table()
     now = int(time.time())
     row = await db.fetchone(
@@ -383,6 +420,8 @@ async def cmd_tree_decorate(message: Message, **kw):
         return
     if not is_winter_active():
         return await message.reply("❄️ Сезон стартует 1 декабря в 00:00 по МСК!")
+    if is_winter_frozen():
+        return await message.reply(FROZEN_NOTICE)
     uid = message.from_user.id
     uname = message.from_user.first_name or f"Игрок {uid}"
     ok, info_text = await _decorate_tree_action(message.chat.id, uid, uname)
@@ -398,6 +437,8 @@ async def cmd_tree_decorate(message: Message, **kw):
 async def cb_tree_decorate(call: CallbackQuery):
     if not is_winter_active():
         return await call.answer("❄️ Сезон стартует 1 декабря в 00:00 по МСК!", show_alert=True)
+    if is_winter_frozen():
+        return await call.answer("🧊 Ивент завершён 01.01.2027 в 00:00 МСК! Снежинки заморожены. Итоги: нг топ", show_alert=True)
     if not call.message or call.message.chat.type == "private":
         return await call.answer("Доступно только в беседе!", show_alert=True)
     uid = call.from_user.id
@@ -431,6 +472,8 @@ async def cb_tree_refresh(call: CallbackQuery):
 async def cb_tree_skip(call: CallbackQuery, bot: Bot):
     if not is_winter_active():
         return await call.answer("❄️ Сезон стартует 1 декабря!", show_alert=True)
+    if is_winter_frozen():
+        return await call.answer("🧊 Ивент завершён 01.01.2027 в 00:00 МСК — пропуск заданий закрыт!", show_alert=True)
     qid = int(call.data.split(":")[1])
     q_meta = next((x for x in db.DEFAULT_TREE_QUESTS if x["id"] == qid), None)
     if not q_meta:
@@ -464,12 +507,13 @@ async def cb_tree_skip(call: CallbackQuery, bot: Bot):
 async def _render_top_card(chat_id: int) -> tuple[str, InlineKeyboardMarkup]:
     top_chats = await db.get_winter_top_chats(limit=10)
     current_rank, current_flakes = await db.get_winter_chat_rank(chat_id)
+    frozen = is_winter_frozen()
     time_left = time_until_str(WINTER_END_TS)
 
     medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
     rows = []
     if not top_chats:
-        rows.append("<i>Пока ни одна беседа не набрала снежинки. Будьте первыми!</i>")
+        rows.append("<i>Пока ни одна беседа не набрала снежинки.</i>")
     else:
         for idx, c in enumerate(top_chats):
             m = medals[idx] if idx < len(medals) else f"#{idx+1}"
@@ -478,21 +522,40 @@ async def _render_top_card(chat_id: int) -> tuple[str, InlineKeyboardMarkup]:
             lvl = c.get("tree_level", 1)
             rows.append(f"{m} <b>{title}</b> — <b>{flakes:,} ❄️</b> <i>(Ёлка ур. {lvl})</i>")
 
+    if frozen:
+        winner_line = ""
+        if top_chats:
+            w = top_chats[0]
+            w_title = html.escape(w.get("title") or "Беседа")
+            winner_line = f"👑 <b>ПОБЕДИТЕЛЬ ГОНКИ:</b> <b>{w_title}</b> ({w.get('snowflakes', 0):,} ❄️)\n\n"
+        header = "🏆 <b>ИТОГИ БИТВЫ ЗА БУСТ TELEGRAM 10 LVL</b> 🏆"
+        status_block = (
+            "🧊 <b>Сбор снежинок и ёлки ЗАМОРОЖЕНЫ (01.01.2027 00:00 МСК)</b>\n"
+            f"{winner_line}"
+        )
+        bottom_hint = "🔒 <i>Итоги зафиксированы навсегда — новые снежинки больше не начисляются.</i>"
+    else:
+        header = "🏆 <b>БИТВА ЗА БУСТ TELEGRAM 10 LVL</b> 🏆"
+        status_block = (
+            f"⏳ <b>До финала:</b> <b>{time_left}</b>\n"
+            f"📅 <b>Стоп и заморозка:</b> 1 января 00:00 (по МСК)\n"
+        )
+        bottom_hint = "👉 <i>Чтобы обогнать соперников, прокачивайте <code>елка</code> и выполняйте задания!</i>"
+
     text = (
-        f"🏆 <b>БИТВА ЗА БУСТ TELEGRAM 10 LVL</b> 🏆\n"
+        f"{header}\n"
         f"✦ ══════════════════════════════ ✦\n"
         f"🎁 <b>ГЛАВНЫЙ ПРИЗ ПОБЕДИВШЕЙ БЕСЕДЕ:</b>\n"
         f"🚀 <b>Прокачка вашего Telegram-канала / чата</b>\n"
         f"до <b>10 УРОВНЯ БУСТА</b> (Telegram Premium Boosts)!\n"
         f"💰 <i>Полная оплата бустов лично от создателя бота!</i>\n\n"
-        f"⏳ <b>До финала:</b> <b>{time_left}</b>\n"
-        f"📅 <b>Стоп ивента:</b> 2 января 00:00 (по МСК)\n"
+        f"{status_block}"
         f"✦ ══════════════════════════════ ✦\n"
         f"📊 <b>ТОП-10 БЕСЕД ПО СНЕЖИНКАМ:</b>\n"
         + "\n".join(rows) + "\n"
         f"✦ ══════════════════════════════ ✦\n"
         f"📍 <b>Ваша беседа:</b> #{current_rank} ({current_flakes:,} ❄️)\n"
-        f"👉 <i>Чтобы обогнать соперников, прокачивайте <code>елка</code> и выполняйте задания!</i>"
+        + bottom_hint
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎄 Открыть Ёлку беседы", callback_data="tree_refresh")],
@@ -804,6 +867,8 @@ async def cmd_snowball(message: Message, bot: Bot, args: str = "", **kw):
 
     if not is_winter_active():
         return await message.reply("❄️ Снежные битвы откроются 1 декабря вместе со стартом зимнего сезона!")
+    if is_winter_frozen():
+        return await message.reply(FROZEN_NOTICE)
 
     uid = message.from_user.id
     now = time.time()
@@ -869,7 +934,7 @@ CHANGELOG_TEXT = (
     "├ Лень делать квесты? Любой участник или админ может\n"
     "└ пропустить задание за официальные Telegram Stars в один клик!\n\n"
     "3️⃣ <b>Битва за Буст Telegram 10 LVL (<code>нг топ</code>):</b>\n"
-    "├ Топ-1 беседа по снежинкам к 2 января 00:00 (МСК) получит\n"
+    "├ Топ-1 беседа по снежинкам к 1 января 00:00 (МСК) получит\n"
     "└ <b>10 УРОВЕНЬ БУСТА TELEGRAM</b>, полностью оплаченный создателем бота!\n\n"
     "4️⃣ <b>Обновлённая Ёлка (<code>елка</code>) и украшение (<code>нарядить елку</code>):</b>\n"
     "├ Новая визуальная Ёлка 1–10 уровней со статусами заданий (🟢 активны / 🔴 закрыты)\n"
@@ -939,15 +1004,20 @@ async def cmd_santa_greeting(message: Message, bot: Bot, **kw):
     t_mention = f'<a href="tg://user?id={target_id}">{html.escape(target_name)}</a>'
     greeting_body = template.format(name=t_mention)
 
-    # Дарим 3 снежинки цели
-    await db.add_user_snowflakes(target_id, 3)
+    # Дарим 3 снежинки цели (если ивент ещё не заморожен)
+    if is_winter_frozen():
+        greeting_body = re.sub(r"\s*\+3 ❄️[^!.]*", "", greeting_body)
+        gift_note = "🧊 <i>Сбор снежинок заморожен 01.01.2027 00:00 МСК (итоги: <code>нг топ</code>)</i>"
+    else:
+        await db.add_user_snowflakes(target_id, 3)
+        gift_note = "🎁 <i>Поздравьте друзей: <code>поздравь @юзер</code>!</i>"
 
     res = (
         f"🎅 ✨ <b>ПРАЗДНИЧНОЕ ПОЗДРАВЛЕНИЕ ОТ MOXXI</b> ✨ 🎄\n"
         f"✦ ══════════════════════════════════════ ✦\n\n"
         f"{greeting_body}\n\n"
         f"✦ ══════════════════════════════════════ ✦\n"
-        f"🎁 <i>Поздравьте друзей: <code>поздравь @юзер</code>!</i>"
+        f"{gift_note}"
     )
     await message.reply(res)
 
@@ -968,7 +1038,7 @@ async def cmd_winter_hub(message: Message, bot: Bot, **kw):
     tree = await db.get_chat_tree(chat_id)
     tree_lvl = tree.get("tree_level", 1)
 
-    time_left = time_until_str(WINTER_END_TS)
+    time_left = "Ивент завершён и заморожен (01.01.2027 00:00 МСК)" if is_winter_frozen() else time_until_str(WINTER_END_TS)
 
     text = (
         "❄️ ══ 🎄 ══ 🎁 <b>НОВЫЙ ГОД 2026-2027 В MOXXI</b> 🎁 ══ 🎄 ══ ❄️\n\n"
@@ -1040,6 +1110,8 @@ async def _init_santa_letters_table():
 @router.message(Cmd("письмо санте", "письмо деду морозу", "письмо дедушке морозу", "письмо морозу", section=32,
                     usage="письмо санте [желание]", desc="✉️ Отправить новогоднее письмо Деду Морозу с желанием и получить подарок"))
 async def cmd_send_santa_letter(message: Message, bot: Bot, args: str = "", **kw):
+    if is_winter_frozen():
+        return await message.reply(FROZEN_NOTICE)
     await _init_santa_letters_table()
     wish_text = (args or "").strip()
 
@@ -1115,5 +1187,212 @@ async def cmd_admin_view_santa_letters(message: Message, bot: Bot, **kw):
         )
 
     await message.reply("📬 <b>ПОСЛЕДНИЕ ПИСЬМА ДЕДУ МОРОЗУ ОТ ИГРОКОВ:</b>\n\n" + "\n\n".join(lines))
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# АВТО-ПОЗДРАВЛЕНИЕ В 00:00 МСК (01.01.2027) + ЗАМОРОЗКА И ИТОГИ ПО ГРУППАМ
+# ═══════════════════════════════════════════════════════════════════════════
+
+_NY_WISHES = [
+    "Пусть в 2027 году чат «{title}» кипит от движа, бизнесы капают без сбоев, а дуэли и залёты радуют каждый вечер!",
+    "Желаем семье «{title}» крепкой казны, ламповых разговоров до утра, побед в клановых замесах и ноль скуки весь 2027 год!",
+    "Пусть у каждого участника «{title}» в новом году баланс рвётся в космос, пары держатся крепко, а актив бьёт все рекорды!",
+    "Пусть 2027 год принесёт «{title}» десятки новых историй, жирный фарм в играх, верных друзей и ни одного токсика на пороге!",
+    "Команда MOXXI поднимает бокал за «{title}» — пусть в 2027-м все ваши споры заканчиваются миром, а каждый день приносит повод зайти в чат!",
+]
+
+
+async def build_ny_2027_group_message(
+    chat_id: int,
+    chat_title: str,
+    winner_row: dict | None = None,
+) -> tuple[str, InlineKeyboardMarkup]:
+    """Собирает уникальное поздравление с Новым 2027 годом + сводку заморозки ивента для конкретной группы."""
+    safe_title = html.escape((chat_title or "Беседа")[:48])
+    tree_info = await db.get_chat_tree_info(chat_id)
+    chat_flakes = int(tree_info.get("snowflakes", 0) or 0)
+    tree_lvl = int(tree_info.get("tree_level", 1) or 1)
+    rank, _ = await db.get_winter_chat_rank(chat_id)
+
+    total_msgs = 0
+    active_users = 0
+    try:
+        st = await db.fetchone(
+            "SELECT COUNT(DISTINCT user_id) AS cnt, COALESCE(SUM(messages), 0) AS msgs "
+            "FROM chat_stats WHERE chat_id=?",
+            (chat_id,),
+        )
+        if st:
+            active_users = int(st["cnt"] or 0)
+            total_msgs = int(st["msgs"] or 0)
+    except Exception:
+        pass
+
+    top_rows = []
+    try:
+        top_rows = await db.fetchall(
+            "SELECT cs.user_id, u.first_name, cs.messages "
+            "FROM chat_stats cs LEFT JOIN users u ON u.user_id = cs.user_id "
+            "WHERE cs.chat_id=? AND cs.user_id != 8545937596 AND cs.messages > 0 "
+            "ORDER BY cs.messages DESC LIMIT 3",
+            (chat_id,),
+        )
+    except Exception:
+        top_rows = []
+
+    couple_line = ""
+    try:
+        cpl = await db.fetchone(
+            "SELECT r.user1_id, r.user2_id, r.level, u1.first_name AS n1, u2.first_name AS n2 "
+            "FROM rel_world_state ws "
+            "JOIN relationships r ON r.id = ws.rel_id "
+            "LEFT JOIN users u1 ON u1.user_id = r.user1_id "
+            "LEFT JOIN users u2 ON u2.user_id = r.user2_id "
+            "WHERE ws.chat_id=? ORDER BY r.level DESC, ws.warmth DESC LIMIT 1",
+            (chat_id,),
+        )
+        if cpl:
+            p1 = mention_id(cpl["user1_id"], html.escape((cpl["n1"] or "Игрок")[:20]))
+            p2 = mention_id(cpl["user2_id"], html.escape((cpl["n2"] or "Игрок")[:20]))
+            couple_line = f"💞 <b>Главная пара беседы:</b> {p1} и {p2} <i>(ур. {int(cpl['level'] or 1)})</i>\n"
+    except Exception:
+        pass
+
+    treasury_line = ""
+    try:
+        tr = await db.fetchone("SELECT balance FROM chat_treasury WHERE chat_id=?", (chat_id,))
+        if tr and int(tr["balance"] or 0) > 0:
+            treasury_line = f"🏦 <b>Казна беседы:</b> <b>{int(tr['balance']):,} 🪙</b>\n"
+    except Exception:
+        pass
+
+    top_str = ""
+    if top_rows:
+        medals = ["🥇", "🥈", "🥉"]
+        parts = []
+        for idx, r in enumerate(top_rows):
+            nm = html.escape((r["first_name"] or f"Игрок {r['user_id']}")[:20])
+            parts.append(f"{medals[idx]} {mention_id(r['user_id'], nm)} ({int(r['messages'] or 0):,} сообщ.)")
+        top_str = "🔥 <b>Самые активные в этом чате:</b>\n" + "\n".join(parts) + "\n\n"
+
+    if winner_row is None:
+        tops = await db.get_winter_top_chats(limit=1)
+        winner_row = tops[0] if tops else None
+
+    if winner_row:
+        w_title = html.escape((winner_row.get("title") or "Беседа")[:40])
+        w_flakes = int(winner_row.get("snowflakes", 0) or 0)
+        winner_str = f"🥇 <b>Лидер «Битвы за Буст 10 LVL»:</b> <b>{w_title}</b> ({w_flakes:,} ❄️)\n"
+    else:
+        winner_str = ""
+
+    wish_tpl = _NY_WISHES[abs(chat_id) % len(_NY_WISHES)]
+    wish_text = wish_tpl.format(title=safe_title)
+
+    stats_block = (
+        f"🎄 <b>Ёлка «{safe_title}»:</b> ур. <b>{tree_lvl}/10</b> · <b>{chat_flakes:,} ❄️</b> (место <b>#{rank}</b>)\n"
+        f"💬 <b>Актив за время в чате:</b> <b>{active_users:,}</b> чел. · <b>{total_msgs:,}</b> сообщ.\n"
+        f"{treasury_line}{couple_line}"
+    )
+
+    text = (
+        f"🎆🎄 <b>С НОВЫМ 2027 ГОДОМ, «{safe_title}»!</b> 🎄🎆\n"
+        f"✦ ══════════════════════════════ ✦\n\n"
+        f"🥂 <i>{wish_text}</i>\n\n"
+        f"📊 <b>ИТОГИ УХОДЯЩЕГО 2026 ГОДА ДЛЯ ВАШЕЙ БЕСЕДЫ:</b>\n"
+        f"{stats_block}\n"
+        f"{top_str}"
+        f"🧊 <b>ЗИМНИЙ ИВЕНТ И ТУРНИР В СНЕЖКИ ЗАКРЫТЫ (01.01.2027 00:00 МСК):</b>\n"
+        f"• Игра в снежки, задания и украшение ёлки <b>официально завершены и заморожены</b> — победитель зафиксирован!\n"
+        f"{winner_str}"
+        f"• Посмотреть итогового победителя и таблицу: команда <code>нг топ</code>\n\n"
+        f"✨ <i>Спасибо, что встречаете 2027-й вместе с MOXXI!</i>"
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🏆 Посмотреть итоги («нг топ»)", callback_data="winter_top_refresh")],
+    ])
+    return text, kb
+
+
+async def send_ny_2027_to_all_groups(bot: Bot) -> tuple[int, int]:
+    """Отправляет персональное новогоднее поздравление и итоги заморозки в каждую активную группу (ровно 1 раз)."""
+    rows = await db.fetchall("SELECT chat_id, title FROM chats WHERE chat_id < 0")
+    tops = await db.get_winter_top_chats(limit=1)
+    winner_row = tops[0] if tops else None
+    sent_cnt = 0
+    skip_cnt = 0
+
+    for row in rows:
+        cid = int(row["chat_id"])
+        title = row["title"] or "Беседа"
+        try:
+            already = await db.get_setting(cid, "ny_2027_sent", "")
+            if already == "1":
+                skip_cnt += 1
+                continue
+            await db.set_setting(cid, "ny_2027_sent", "1")
+            text, kb = await build_ny_2027_group_message(cid, title, winner_row=winner_row)
+            sms_raw = await db.get_setting(cid, "sms_topic", "0")
+            tid = int(sms_raw) if str(sms_raw).isdigit() and int(sms_raw) > 1 else None
+            try:
+                await bot.send_message(
+                    cid, text, message_thread_id=tid,
+                    reply_markup=kb, disable_web_page_preview=True,
+                )
+            except Exception:
+                await bot.send_message(
+                    cid, text, reply_markup=kb, disable_web_page_preview=True,
+                )
+            sent_cnt += 1
+            await asyncio.sleep(0.08)
+        except Exception:
+            pass
+    return sent_cnt, skip_cnt
+
+
+async def new_year_2027_worker(bot: Bot) -> None:
+    """Фоновый воркер: 01.01.2027 00:00 МСК рассылает персональное поздравление и замораживает ивент."""
+    while True:
+        try:
+            now = time.time()
+            # Окно 24 часа 01.01.2027 (защита от повторной отправки через ny_2027_sent=1 в БД)
+            if WINTER_END_TS <= now < WINTER_END_TS + 24 * 3600:
+                await send_ny_2027_to_all_groups(bot)
+                await asyncio.sleep(60)
+                continue
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            pass
+        await asyncio.sleep(15)
+
+
+@router.message(Cmd("разослать нг", "рассылка нг", "разослать нг 2027", "поздравить группы", "финал нг", section=32,
+                    usage="разослать нг [заново]", desc="👑 Разослать поздравление с НГ и итоги закрытия игры в снежки по всем группам"))
+async def cmd_send_ny_2027_now(message: Message, bot: Bot, args: str = "", **kw):
+    uid = message.from_user.id if message.from_user else 0
+    if not config.is_bot_owner(uid):
+        return
+    force = (args or "").strip().lower() in {"заново", "force", "сброс", "все"}
+    if force:
+        await db.execute("DELETE FROM settings WHERE key='ny_2027_sent'")
+    status_msg = await message.reply("🎆 Запускаю рассылку новогоднего поздравления и итогов закрытия снежков по всем группам...")
+    sent_cnt, skip_cnt = await send_ny_2027_to_all_groups(bot)
+    await status_msg.edit_text(
+        f"✅ <b>Новогодняя рассылка завершена!</b>\n"
+        f"• Отправлено в группы: <b>{sent_cnt}</b>\n"
+        f"• Пропущено (уже получали): <b>{skip_cnt}</b>\n\n"
+        f"<i>Если нужно переотправить всем повторно: <code>разослать нг заново</code></i>"
+    )
+
+
+@router.message(Cmd("тест нг 2027", "тест поздравления нг", "тест новый год", section=32,
+                    usage="тест нг 2027", desc="👑 Предпросмотр новогоднего поздравления 2027 для этой группы (только овнер)"))
+async def cmd_test_ny_2027(message: Message, **kw):
+    uid = message.from_user.id if message.from_user else 0
+    if not config.is_bot_owner(uid):
+        return
+    text, kb = await build_ny_2027_group_message(message.chat.id, message.chat.title or "Беседа")
+    await message.reply(text, reply_markup=kb, disable_web_page_preview=True)
 
 

@@ -347,6 +347,16 @@ async def cross_broadcast_promo(bot: Bot, code: str, reward: int, uses: int, rew
         desc_tg = f"⭐️ Привилегия: <b>⭐️ VIP статус на {duration_days} дней</b> каждому!\n• Неоновые темы оформления и повышенные бонусы!"
         desc_plain = f"⭐️ Привилегия: ⭐️ VIP статус на {duration_days} дней каждому!\n• Неоновые темы оформления и повышенные бонусы!"
         desc_dc = f"* ⭐️ **Привилегия:** **⭐️ VIP статус на {duration_days} дней** каждому!\n* 💎 Включает темы оформления и бонусы!"
+    elif reward_type == "xp":
+        title_reward = f"+{reward:,} XP опыта"
+        desc_tg = f"⚡ Награда: <b>+{reward:,} XP игрового опыта</b> каждому!"
+        desc_plain = f"⚡ Награда: +{reward:,} XP игрового опыта каждому!"
+        desc_dc = f"* ⚡ **Награда:** **+{reward:,} XP опыта** каждому игроку!"
+    elif reward_type in ("level", "lvl", "levels"):
+        title_reward = f"+{reward} уровней (LVL)"
+        desc_tg = f"🚀 Награда: <b>+{reward} уровней (LVL)</b> каждому <i>(например 20 → {20 + reward} LVL)</i>!"
+        desc_plain = f"🚀 Награда: +{reward} уровней (LVL) каждому!"
+        desc_dc = f"* 🚀 **Награда:** **+{reward} уровней (LVL)** каждому игроку!"
     else:
         title_reward = f"+{reward:,} монет"
         desc_tg = f"💰 Награда: <b>+{reward:,} монет</b> каждому!"

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import html
+import json
+import time
 
 from aiogram import Bot, F, Router
 from aiogram.filters import IS_MEMBER, IS_NOT_MEMBER, ChatMemberUpdatedFilter
@@ -24,51 +26,220 @@ NEEDED_RIGHTS = (
     "change_info+delete_messages+restrict_members+invite_users+pin_messages+manage_chat"
 )
 
-RIGHTS_TEXT = """👋 <b>Спасибо за добавление!</b>
 
-Чтобы команды работали без слэша (<code>бан</code>, <code>мут</code>, <code>команды</code>) и бот видел сообщения, выдайте мне права администратора:
-
-🔧 <b>Управление группой</b>
-🗑 <b>Удаление сообщений</b>
-🚫 <b>Блокировка пользователей</b>
-📌 <b>Закрепление сообщений</b>
-🔗 <b>Приглашение по ссылке</b>
-
-👇 <b>Как выдать права:</b>
-• <b>Способ 1:</b> Нажмите кнопку ниже ➔ <u>выберите в списке этот чат</u> ➔ Telegram сразу откроет галочки прав!
-• <b>Способ 2 (вручную):</b> <i>Настройки группы → Администраторы → Добавить администратора → MOXXI</i>."""
+def _rights_url(bot_username: str, is_forum: bool = False) -> str:
+    rights = NEEDED_RIGHTS + ("+manage_topics" if is_forum else "")
+    return f"https://t.me/{bot_username}?startgroup&admin={rights}"
 
 
-def _rights_kb(bot_username: str, chat_id: int) -> InlineKeyboardMarkup:
-    """Кнопка добавления бота админом с уже отмеченными правами."""
-    url = (f"https://t.me/{bot_username}?startgroup&admin={NEEDED_RIGHTS}")
+def _check_member_rights(member, is_forum: bool = False) -> tuple[bool, list[str]]:
+    """Проверяет статус администратора бота и список недостающих прав."""
+    if not member or getattr(member, "status", "") != "administrator":
+        return False, []
+    missing = []
+    if not getattr(member, "can_change_info", False):
+        missing.append("🔧 Управление группой")
+    if not getattr(member, "can_delete_messages", False):
+        missing.append("🗑 Удаление сообщений")
+    if not getattr(member, "can_restrict_members", False):
+        missing.append("🚫 Блокировка пользователей")
+    if not getattr(member, "can_pin_messages", False):
+        missing.append("📌 Закрепление сообщений")
+    if not getattr(member, "can_invite_users", False):
+        missing.append("🔗 Приглашение по ссылке")
+    if is_forum and not getattr(member, "can_manage_topics", False):
+        missing.append("📂 Управление темами")
+    return True, missing
+
+
+def _rights_kb(bot_username: str, is_forum: bool = False, all_ok: bool = False) -> InlineKeyboardMarkup:
+    """Кнопки выдачи и проверки прав бота."""
+    if all_ok:
+        first = InlineKeyboardButton(text="✅ Права админа выданы", callback_data="chk:rights")
+    else:
+        first = InlineKeyboardButton(text="⚙️ Выдать права администратора", url=_rights_url(bot_username, is_forum))
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⚙️ Выдать права администратора", url=url)],
-        [InlineKeyboardButton(text="🩺 Проверить права", callback_data="chk:rights")],
+        [first, InlineKeyboardButton(text="🩺 Проверить права", callback_data="chk:rights")],
     ])
+
+
+def build_onboarding_card(
+    bot_username: str,
+    is_forum: bool,
+    is_admin: bool,
+    missing: list[str],
+    view_mode: str | None = None,
+    creator_info: str = "",
+    bonus_info: str = "",
+) -> tuple[str, InlineKeyboardMarkup]:
+    """Собирает карточку авто-приветствия при входе с ✅ и ❌ по типу группы."""
+    view = view_mode if view_mode in ("forum", "single") else ("forum" if is_forum else "single")
+
+    if not is_admin:
+        rights_line = (
+            "⚠️ <b>Права админа не выданы:</b> нажмите кнопку ниже, "
+            "чтобы работали <code>бан</code>, <code>мут</code>, удаление и команды без <code>/</code>."
+        )
+    elif missing:
+        rights_line = "⚠️ <b>Бот администратор, но не хватает прав:</b> " + ", ".join(missing)
+    else:
+        rights_line = "✅ <b>Права администратора:</b> выданы, все команды активны!"
+
+    meta_parts = []
+    if creator_info:
+        meta_parts.append(creator_info.strip())
+    if bonus_info:
+        meta_parts.append(bonus_info.strip())
+    meta_block = ("\n<blockquote>" + "\n\n".join(meta_parts) + "</blockquote>") if meta_parts else ""
+
+    if view == "forum":
+        detected = "📂 <b>Определён тип группы: Группа по темам (Форум)</b>"
+        mismatch = (
+            "\n\nℹ️ <i>Сейчас в Telegram темы выключены (1 чат) — "
+            "возможности ниже откроются, если включите «Темы» в настройках группы.</i>"
+            if not is_forum else ""
+        )
+        body = (
+            "\n\n<b>Что работает в группе по темам:</b>\n"
+            "✅ <b>Вся экономика, казна, кланы и биржа</b> — бизнесы, кейсы, квесты, рыбалка и крафт\n"
+            "✅ <b>Полная модерация и защита</b> — <code>бан</code>, <code>мут</code>, <code>варн</code>, антиспам, капча, чистка, триггеры, автонаказания\n"
+            "✅ <b>Отношения (<code>отн</code>) и РП</b> — пары, сертификат, дом, питомцы, дети 2.0, Таро и РП-действия\n"
+            "✅ <b>Отдельная ветка под казино и игры</b> (<code>тема граммы</code>) — слоты, рулетка, мины, краш, дуэли не спамят в общий чат\n"
+            "✅ <b>Отдельная ветка под анкеты</b> (<code>тема описания</code>) — шаблоны и приветствие новичков в одной комнате\n"
+            "✅ <b>Ветки под боссов, правила, СМС и анонсы</b> — рейдовые боссы, новости, розыгрыши и жалобы по своим вкладкам\n"
+            "✅ <b>Автонастройка в 1 клик</b> (<code>темы</code> / <code>автонастройка</code>) — бот сам создаёт нужные ветки и разносит команды\n\n"
+            "<b>Ограничения и что учитывать:</b>\n"
+            "❌ <b>Telegram X</b> не поддерживает интерфейс тем — таким людям виден сплошной чат (лечит обычный Telegram или <code>режим чата</code> → смешанный)\n"
+            "❌ Без права <i>«Управление темами»</i> бот не сможет сам создавать или переоткрывать закрытые ветки\n"
+            "❌ При жёсткой привязке ветки (игры/анкеты) бот будет перенаправлять участников из других тем в нужную ветку\n\n"
+            "📖 <code>команды</code> · 📂 <code>темы</code> · ⚙️ <code>режим чата</code> · 🔐 <code>ДК</code>"
+        )
+        switch_btn = InlineKeyboardButton(text="💬 Что в группе с 1 чатом?", callback_data="onb:view:single")
+    else:
+        detected = "💬 <b>Определён тип группы: Обычная группа (1 общий чат)</b>"
+        mismatch = (
+            "\n\nℹ️ <i>Сейчас в вашей группе включены темы — "
+            "вы смотрите памятку для обычного чата без веток.</i>"
+            if is_forum else ""
+        )
+        body = (
+            "\n\n<b>Что работает прямо в этом чате (1 чат):</b>\n"
+            "✅ <b>Полная модерация и антиспам</b> — <code>бан</code>, <code>мут</code>, <code>варн</code>, фильтры, капча, репорты, автонаказания\n"
+            "✅ <b>Экономика, казна, кланы и бизнесы</b> — баланс, биржа MOXXI, магазины, кейсы, квесты и бонусы\n"
+            "✅ <b>Все игры и казино в одном чате</b> — слоты, рулетка, мины, краш, дуэли, кубы, рыбалка, рейдовые боссы\n"
+            "✅ <b>Отношения (<code>отн</code>), браки и РП</b> — пары, сертификат, дом, питомцы, дети 2.0, топ, РП-действия и Таро\n"
+            "✅ <b>Заметки, закладки, таймеры и розыгрыши</b> — работают сразу без дополнительных настроек\n"
+            "✅ <b>Удобное меню <code>команды</code></b> — разделы управления темами скрыты, чтобы не путать участников\n\n"
+            "<b>Чего НЕ будет в группе с 1 чатом (есть только с темами):</b>\n"
+            "❌ <b>Отдельных комнат под игры, казино, анкеты, боссов и правила</b> — всё идёт в одном общем чате\n"
+            "❌ <b>Команд <code>темы</code> и <code>автонастройка</code></b> — нельзя привязывать разделы к разным веткам\n"
+            "❌ <b>Изоляции флуда</b> — ставки в казино, дуэли, анкеты и уведомления идут вперемешку с общением\n"
+            "❌ <b>Отдельных веток модерации и жалоб</b> — логи и уведомления приходят сюда же или в ЛС\n\n"
+            "📖 Пишите сразу <code>команды</code> или <code>профиль</code> — всё уже готово к работе!"
+        )
+        switch_btn = InlineKeyboardButton(text="📂 Что есть в группе с темами?", callback_data="onb:view:forum")
+
+    text = f"👋 <b>Спасибо за добавление!</b>\n\n{detected}\n{rights_line}{meta_block}{mismatch}{body}"
+
+    all_ok = is_admin and not missing
+    if all_ok:
+        rights_row = [
+            InlineKeyboardButton(text="✅ Права админа выданы", callback_data="chk:rights"),
+            InlineKeyboardButton(text="🩺 Проверить права", callback_data="chk:rights"),
+        ]
+    else:
+        rights_row = [
+            InlineKeyboardButton(text="⚙️ Выдать права администратора", url=_rights_url(bot_username, is_forum)),
+            InlineKeyboardButton(text="🩺 Проверить права", callback_data="chk:rights"),
+        ]
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        rights_row,
+        [switch_btn, InlineKeyboardButton(text="📖 Команды", callback_data="onb:help")],
+    ])
+    return text, kb
+
+
+async def refresh_onboarding_message(
+    bot: Bot,
+    chat,
+    member=None,
+    view_mode: str | None = None,
+    fallback_message: Message | None = None,
+) -> bool:
+    """Обновляет приветственную карточку группы в-месте при изменении прав или переключении."""
+    cid = chat.id
+    is_forum = bool(getattr(chat, "is_forum", False))
+    me = await bot.me()
+    if member is None:
+        try:
+            member = await bot.get_chat_member(cid, me.id)
+        except Exception:
+            member = None
+    is_admin, missing = _check_member_rights(member, is_forum)
+
+    raw_meta = await db.get_setting(cid, "onboarding_meta", "")
+    creator_info, bonus_info = "", ""
+    if raw_meta:
+        try:
+            meta = json.loads(raw_meta)
+            creator_info = meta.get("creator_info", "")
+            bonus_info = meta.get("bonus_info", "")
+        except Exception:
+            pass
+
+    text, kb = build_onboarding_card(
+        me.username, is_forum, is_admin, missing,
+        view_mode=view_mode, creator_info=creator_info, bonus_info=bonus_info,
+    )
+
+    msg_id_raw = await db.get_setting(cid, "onboarding_msg_id", "")
+    target_msg_id = int(msg_id_raw) if msg_id_raw and msg_id_raw.isdigit() else 0
+    if not target_msg_id and fallback_message is not None:
+        target_msg_id = fallback_message.message_id
+
+    if target_msg_id:
+        try:
+            await bot.edit_message_text(
+                chat_id=cid,
+                message_id=target_msg_id,
+                text=text,
+                reply_markup=kb,
+                disable_web_page_preview=True,
+            )
+            return True
+        except Exception as e:
+            if "message is not modified" in str(e).lower():
+                return True
+    return False
 
 
 @router.my_chat_member(ChatMemberUpdatedFilter(IS_NOT_MEMBER >> IS_MEMBER))
 async def on_added(event: ChatMemberUpdated, bot: Bot):
-    """Бота добавили в группу: просим права и выдаем высший ранг создателю."""
+    """Бота добавили в группу: определяем тип группы, выдаём ранг и шлём карточку ✅/❌."""
     if event.chat.type not in {"group", "supergroup"}:
         return
-    await db.register_chat(event.chat.id, event.chat.title)
-    await db.track_daily_group_add(event.chat.id)
+    cid = event.chat.id
+    is_forum = bool(getattr(event.chat, "is_forum", False))
+    await db.register_chat(cid, event.chat.title)
+    await db.track_daily_group_add(cid)
+
+    cur_mode = await db.get_setting(cid, "chat_mode", "auto")
+    if cur_mode in ("", "auto"):
+        await db.set_setting(cid, "chat_mode", "topics" if is_forum else "single")
 
     creator_info = ""
     try:
-        admins = await bot.get_chat_administrators(event.chat.id)
+        admins = await bot.get_chat_administrators(cid)
         for adm in admins:
             if adm.status == "creator" and adm.user and not adm.user.is_bot:
-                await set_rank(event.chat.id, adm.user.id, MAX_RANK, by=0)
+                await set_rank(cid, adm.user.id, MAX_RANK, by=0)
                 await db.touch_user(adm.user.id, adm.user.username, adm.user.first_name)
-                creator_info = f"\n\n👑 <b>Создателю беседы {mention_id(adm.user.id, adm.user.first_name)} присвоен высший ранг: ⭐⭐⭐⭐⭐⭐⭐ Владелец чата!</b>"
+                creator_info = f"👑 Создателю {mention_id(adm.user.id, adm.user.first_name)} выдан ранг <b>7⭐ Владелец чата</b>"
                 break
     except Exception:
         pass
 
-    # 🎁 ВИРУСНЫЙ БОНУС ОБНОВЛЕНИЯ 2.2: 1,000,000 в казну + 7 дней VIP пригласившему
     bonus_info = ""
     try:
         await db.execute(
@@ -77,68 +248,136 @@ async def on_added(event: ChatMemberUpdated, bot: Bot):
             "balance INTEGER NOT NULL DEFAULT 0, "
             "updated_at INTEGER NOT NULL DEFAULT 0)"
         )
-        row_treasury = await db.fetchone("SELECT balance FROM chat_treasury WHERE chat_id=?", (event.chat.id,))
+        row_treasury = await db.fetchone("SELECT balance FROM chat_treasury WHERE chat_id=?", (cid,))
         if not row_treasury:
             now_ts = int(time.time())
             await db.execute(
                 "INSERT INTO chat_treasury (chat_id, balance, updated_at) VALUES (?, 1000000, ?)",
-                (event.chat.id, now_ts)
+                (cid, now_ts)
             )
             adder_uid = event.from_user.id if event.from_user else 0
             if adder_uid and not (event.from_user and event.from_user.is_bot):
                 vip_until = now_ts + 7 * 86400
                 await db.set_vip(adder_uid, vip_until, level=1)
                 bonus_info = (
-                    f"\n\n🎁 <b>БОНУС ЗА ПОДКЛЮЧЕНИЕ ЧАТА:</b>\n"
-                    f"💰 В казну группы начислено: <b>1,000,000 монет</b> (команда: <code>казна</code>)!\n"
-                    f"🌟 Пригласившему ({mention_id(adder_uid, event.from_user.first_name)}) выдан <b>VIP-статус на 7 дней</b>!"
+                    f"🎁 <b>Бонус подключения:</b> <b>1 000 000 монет</b> в казну + "
+                    f"<b>VIP 7 дн.</b> для {mention_id(adder_uid, event.from_user.first_name)}"
                 )
     except Exception:
         pass
 
     me = await bot.me()
-    text = RIGHTS_TEXT + creator_info + bonus_info
-    text += "\n\n📖 <code>команды</code> — все возможности\n🔐 <code>ДК</code> — доступ команд"
+    is_admin, missing = _check_member_rights(event.new_chat_member, is_forum)
+    text, kb = build_onboarding_card(
+        me.username, is_forum, is_admin, missing,
+        creator_info=creator_info, bonus_info=bonus_info,
+    )
 
     try:
-        await bot.send_message(event.chat.id, text,
-                               reply_markup=_rights_kb(me.username, event.chat.id),
-                               disable_web_page_preview=True)
+        sent = await bot.send_message(
+            cid, text, reply_markup=kb, disable_web_page_preview=True,
+        )
+        await db.set_setting(cid, "onboarding_msg_id", str(sent.message_id))
+        await db.set_setting(
+            cid,
+            "onboarding_meta",
+            json.dumps({"creator_info": creator_info, "bonus_info": bonus_info}, ensure_ascii=False),
+        )
     except Exception:
         pass
 
 
 @router.my_chat_member(ChatMemberUpdatedFilter(IS_MEMBER >> IS_MEMBER))
 async def on_rights_changed(event: ChatMemberUpdated, bot: Bot):
-    """Боту изменили права — подтверждаем, чего не хватает."""
-    new = event.new_chat_member
-    if getattr(new, "status", "") != "administrator":
+    """Боту выдали, изменили или забрали права — обновляем карточку и уведомляем."""
+    if event.chat.type not in {"group", "supergroup"}:
         return
-    missing = []
-    if not getattr(new, "can_delete_messages", False):
-        missing.append("🗑 Удаление сообщений")
-    if not getattr(new, "can_restrict_members", False):
-        missing.append("🚫 Блокировка пользователей")
-    if not getattr(new, "can_pin_messages", False):
-        missing.append("📌 Закрепление сообщений")
-    if not getattr(new, "can_invite_users", False):
-        missing.append("🔗 Приглашение по ссылке")
-    if not getattr(new, "can_change_info", False):
-        missing.append("🔧 Управление группой")
+    cid = event.chat.id
+    old = event.old_chat_member
+    new = event.new_chat_member
+    old_status = getattr(old, "status", "")
+    new_status = getattr(new, "status", "")
+    is_forum = bool(getattr(event.chat, "is_forum", False))
+    me = await bot.me()
+
+    # Права ЗАБРАЛИ (был administrator -> стал member / restricted)
+    if old_status == "administrator" and new_status != "administrator":
+        updated = await refresh_onboarding_message(bot, event.chat, member=new)
+        try:
+            note = (
+                "⚠️ <b>У бота забрали права администратора!</b>\n"
+                + ("<i>Приветственная карточка выше обновлена.</i>\n\n" if updated else "\n")
+                + "Без прав админа не работают <code>бан</code>, <code>мут</code>, удаление сообщений и команды без слэша."
+            )
+            await bot.send_message(
+                cid, note, reply_markup=_rights_kb(me.username, is_forum, all_ok=False),
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            pass
+        return
+
+    if new_status != "administrator":
+        return
+
+    is_admin, missing = _check_member_rights(new, is_forum)
+    updated = await refresh_onboarding_message(bot, event.chat, member=new)
 
     try:
         if missing:
             await bot.send_message(
-                event.chat.id,
-                "⚠️ Я администратор, но не хватает прав:\n" + "\n".join(f"• {m}" for m in missing)
-                + "\n\nБез них часть команд работать не будет.")
+                cid,
+                "⚠️ <b>Права обновлены, но ещё не хватает:</b>\n"
+                + "\n".join(f"• {m}" for m in missing)
+                + "\n\nБез них часть команд работать не будет.",
+                reply_markup=_rights_kb(me.username, is_forum, all_ok=False),
+                disable_web_page_preview=True,
+            )
         else:
             await bot.send_message(
-                event.chat.id,
-                "✅ Все права получены — я полностью готов к работе!\n"
-                "📖 <code>команды</code> · 🔐 <code>ДК</code> · 🩺 <code>проверка</code>")
+                cid,
+                "✅ <b>Права выданы — сообщение обновилось!</b>\n"
+                "Бот полностью готов к работе: <code>команды</code> · <code>ДК</code> · <code>проверка</code>"
+                if updated else
+                "✅ <b>Все права получены — я полностью готов к работе!</b>\n"
+                "📖 <code>команды</code> · 🔐 <code>ДК</code> · 🩺 <code>проверка</code>",
+            )
     except Exception:
         pass
+
+
+@router.callback_query(F.data.startswith("onb:"))
+async def cb_onboarding(call: CallbackQuery, bot: Bot):
+    """Переключение сравнения Форум / 1 чат и предпросмотра /help в приветственной карточке."""
+    if not call.message or call.message.chat.type not in {"group", "supergroup"}:
+        return await call.answer()
+    parts = call.data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+    await db.set_setting(call.message.chat.id, "onboarding_msg_id", str(call.message.message_id))
+
+    if action == "view" and len(parts) > 2:
+        mode = parts[2]
+        await refresh_onboarding_message(
+            bot, call.message.chat, view_mode=mode, fallback_message=call.message,
+        )
+        return await call.answer("Открыт просмотр: " + ("📂 Группа по темам" if mode == "forum" else "💬 Обычная группа (1 чат)"))
+
+    if action == "help":
+        is_forum = bool(getattr(call.message.chat, "is_forum", False))
+        from h_chatset import get_effective_chat_mode
+        from h_helpmenu import _menu_kb, _menu_text
+        eff = await get_effective_chat_mode(call.message.chat.id, is_forum)
+        try:
+            await call.message.edit_text(
+                _menu_text(),
+                reply_markup=_menu_kb(0, is_group=True, hide_topics=(eff == "single")),
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            pass
+        return await call.answer()
+
+    await call.answer()
 
 
 @router.chat_member(ChatMemberUpdatedFilter(IS_NOT_MEMBER >> IS_MEMBER))
@@ -185,6 +424,8 @@ async def on_my_chat_member_change(event: ChatMemberUpdated):
         await db.execute("DELETE FROM chats WHERE chat_id=?", (event.chat.id,))
         await db.execute("DELETE FROM chat_stats WHERE chat_id=?", (event.chat.id,))
         await db.execute("DELETE FROM hidden_chats WHERE chat_id=?", (event.chat.id,))
+        await db.set_setting(event.chat.id, "onboarding_msg_id", "")
+        await db.set_setting(event.chat.id, "chat_mode", "auto")
 
 
 @router.message(F.new_chat_members)

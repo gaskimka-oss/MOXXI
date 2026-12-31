@@ -133,6 +133,8 @@ async def cmd_advent(message: Message, **kw):
 async def cb_advent_claim(call: CallbackQuery):
     if not is_winter_active():
         return await call.answer("❄️ Сезон стартует 1 декабря!", show_alert=True)
+    if db.is_winter_frozen():
+        return await call.answer("🧊 Новогодний ивент завершён 01.01.2027 в 00:00 МСК — снежинки заморожены!", show_alert=True)
 
     day = int(call.data.split(":")[1])
     today = _get_current_december_day()

@@ -51,6 +51,8 @@ FORBIDDEN_KEYWORDS = (
 @router.message(Cmd("купить снежинки", "снежинки купить", "донат снежинки", "магазин снежинок",
                     section=S, usage="купить снежинки", desc="Купить новогоднюю валюту ❄️ Снежинки"))
 async def cmd_buy_snowflakes(message: Message, **kw):
+    if db.is_winter_frozen():
+        return await message.reply("🧊 Магазин снежинок закрыт — новогодний ивент завершился 01.01.2027 в 00:00 МСК. Итоги: <code>нг топ</code>")
     rows = []
     for pid, p in SNOWFLAKE_PACKAGES.items():
         rows.append([
@@ -77,6 +79,8 @@ async def cmd_buy_snowflakes(message: Message, **kw):
 
 @router.callback_query(F.data == "buy_snowflakes_menu")
 async def cb_buy_snowflakes_menu(cb: CallbackQuery):
+    if db.is_winter_frozen():
+        return await cb.answer("🧊 Продажа снежинок закрыта — ивент завершился 01.01.2027 в 00:00 МСК!", show_alert=True)
     rows = []
     for pid, p in SNOWFLAKE_PACKAGES.items():
         rows.append([
@@ -103,6 +107,8 @@ async def cb_buy_snowflakes_menu(cb: CallbackQuery):
 
 @router.callback_query(F.data.startswith("buy_snow:"))
 async def on_buy_snow_callback(cb: CallbackQuery, bot: Bot):
+    if db.is_winter_frozen():
+        return await cb.answer("🧊 Продажа снежинок закрыта с 01.01.2027 00:00 МСК!", show_alert=True)
     pid = cb.data.split(":")[1]
     pack = SNOWFLAKE_PACKAGES.get(pid)
     if not pack:

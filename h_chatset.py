@@ -1621,29 +1621,32 @@ async def inline_mode(q: InlineQuery):
 
 @router.callback_query(F.data == "chk:rights")
 async def cb_check_rights(call: CallbackQuery, bot: Bot):
-    """Кнопка «Проверить права» из приветствия."""
+    """Кнопка «Проверить права» / статус прав из приветствия (с обновлением карточки)."""
     me = await bot.me()
+    is_forum = bool(getattr(call.message.chat, "is_forum", False)) if call.message and call.message.chat else False
     try:
         m = await bot.get_chat_member(call.message.chat.id, me.id)
     except Exception as e:
         return await call.answer(str(e)[:180], show_alert=True)
-    if m.status != "administrator":
+
+    from h_passive import _check_member_rights, refresh_onboarding_message
+    is_admin, missing = _check_member_rights(m, is_forum)
+    updated = await refresh_onboarding_message(
+        bot, call.message.chat, member=m, fallback_message=call.message,
+    )
+
+    if not is_admin:
         return await call.answer(
             "❌ Бот ещё не администратор этой беседы!\n\n"
             "Как выдать:\n"
             "1. Нажмите «Выдать права администратора» и выберите этот чат в списке.\n"
             "2. Либо: Настройки группы ➔ Администраторы ➔ Добавить MOXXI.", show_alert=True)
-    need = {
-        "🔧 Управление группой": getattr(m, "can_change_info", False),
-        "🗑 Удаление сообщений": getattr(m, "can_delete_messages", False),
-        "🚫 Блокировка": getattr(m, "can_restrict_members", False),
-        "📌 Закрепление": getattr(m, "can_pin_messages", False),
-        "🔗 Пригл. по ссылке": getattr(m, "can_invite_users", False),
-    }
-    missing = [k for k, v in need.items() if not v]
     if missing:
         return await call.answer("Не хватает:\n" + "\n".join(missing), show_alert=True)
-    await call.answer("✅ Все права на месте — бот готов!", show_alert=True)
+    await call.answer(
+        "✅ Права выданы — сообщение обновилось!" if updated else "✅ Все права на месте — бот готов!",
+        show_alert=True,
+    )
 
 
 # ================= 32. ИНТЕГРАЦИЯ =================
@@ -1690,7 +1693,7 @@ async def get_effective_chat_mode(chat_id: int, is_forum: bool = False) -> str:
     """Возвращает режим чата: 'single' (одиночная), 'topics' (по темам), 'all' (все команды везде)."""
     mode = await db.get_setting(chat_id, "chat_mode", "auto")
     if mode == "auto":
-        return "all" if is_forum else "single"
+        return "topics" if is_forum else "single"
     return mode
 
 

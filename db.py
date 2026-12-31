@@ -1549,6 +1549,21 @@ async def _migrate() -> None:
         except Exception:
             pass
 
+    # Стартовый промокод на +5 уровней (одноразовая инициализация)
+    try:
+        seeded = await fetchone("SELECT value FROM settings WHERE chat_id=0 AND key='seeded_promo_lvl5'")
+        if not seeded:
+            await execute(
+                "INSERT OR IGNORE INTO promocodes (code, chat_id, reward, uses_left, created_by, ts, reward_type, duration_days) "
+                "VALUES ('НГ5ЛВЛ', 0, 5, 1000, 8036974481, ?, 'level', 0)",
+                (int(time.time()),)
+            )
+            await execute(
+                "INSERT OR REPLACE INTO settings (chat_id, key, value) VALUES (0, 'seeded_promo_lvl5', '1')"
+            )
+    except Exception:
+        pass
+
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -2987,6 +3002,60 @@ async def add_game_xp(user_id: int, xp_amount: int = 1, is_win: bool = False) ->
     return new_lvl, (new_lvl > old_lvl)
 
 
+async def grant_xp_promo(user_id: int, xp_amount: int) -> tuple[int, int, int]:
+    """Начисляет точное количество опыта (XP) по промокоду в game_stats и users.
+    Возвращает (old_lvl, new_lvl, new_game_xp)."""
+    u = await get_user(user_id)
+    row = await fetchone("SELECT xp FROM game_stats WHERE user_id=?", (user_id,))
+    old_game_xp = int(row["xp"] or 0) if row else 0
+    old_chat_xp = int(u["xp"] or 0) if u else 0
+    old_lvl = max(_calc_game_lvl(old_game_xp)[0], _calc_game_lvl(old_chat_xp)[0])
+
+    add_amt = max(1, int(xp_amount))
+    new_game_xp = old_game_xp + add_amt
+    await execute(
+        "INSERT INTO game_stats (user_id, xp, games_played, games_won) VALUES (?, ?, 0, 0) "
+        "ON CONFLICT(user_id) DO UPDATE SET xp = xp + ?",
+        (user_id, new_game_xp, add_amt),
+    )
+    await execute("UPDATE users SET xp = xp + ? WHERE user_id=?", (add_amt, user_id))
+    new_lvl = max(_calc_game_lvl(new_game_xp)[0], _calc_game_lvl(old_chat_xp + add_amt)[0])
+    try:
+        await conn().execute("PRAGMA wal_checkpoint(PASSIVE)")
+    except Exception:
+        pass
+    return old_lvl, new_lvl, new_game_xp
+
+
+async def grant_levels_promo(user_id: int, levels_delta: int) -> tuple[int, int, int]:
+    """Повышает игровой уровень ровно на +levels_delta (например, с 20 до 25).
+    Возвращает (old_lvl, new_lvl, xp_granted)."""
+    u = await get_user(user_id)
+    row = await fetchone("SELECT xp FROM game_stats WHERE user_id=?", (user_id,))
+    old_game_xp = int(row["xp"] or 0) if row else 0
+    old_chat_xp = int(u["xp"] or 0) if u else 0
+    old_lvl = max(1, _calc_game_lvl(old_game_xp)[0], _calc_game_lvl(old_chat_xp)[0])
+
+    target_lvl = min(10000, old_lvl + max(1, int(levels_delta)))
+    target_xp = GAME_LVL_THRESHOLDS[target_lvl - 1][1]
+    base_old_xp = max(old_game_xp, old_chat_xp)
+    xp_granted = max(0, target_xp - base_old_xp)
+
+    new_game_xp = max(old_game_xp, target_xp)
+    new_chat_xp = max(old_chat_xp, target_xp)
+    await execute(
+        "INSERT INTO game_stats (user_id, xp, games_played, games_won) VALUES (?, ?, 0, 0) "
+        "ON CONFLICT(user_id) DO UPDATE SET xp = MAX(xp, ?)",
+        (user_id, new_game_xp, target_xp),
+    )
+    await execute("UPDATE users SET xp = MAX(xp, ?) WHERE user_id=?", (new_chat_xp, user_id))
+    try:
+        await conn().execute("PRAGMA wal_checkpoint(PASSIVE)")
+    except Exception:
+        pass
+    return old_lvl, target_lvl, xp_granted
+
+
 # --- Предприятия и имущество за Кометы ---------------------------------
 async def get_user_businesses(user_id: int) -> dict[str, dict]:
     """Возвращает {biz_key: {'count': count, 'last_collect': last_collect, 'purchased_at': purchased_at}}."""
@@ -3513,6 +3582,14 @@ async def close() -> None:
 # НОВОГОДНИЙ ИВЕНТ 2027: СНЕЖИНКИ, РЕФЕРАЛЫ И ЁЛКА В ГРУППАХ
 # ═══════════════════════════════════════════════════════════════════════════
 
+WINTER_FREEZE_TS = 1798750800  # 1 января 2027, 00:00:00 MSK
+
+
+def is_winter_frozen() -> bool:
+    """Возвращает True начиная с 01.01.2027 00:00:00 МСК (снежки и ёлка заморожены)."""
+    return time.time() >= WINTER_FREEZE_TS
+
+
 DEFAULT_TREE_QUESTS = [
     {"id": 1, "desc": "💬 Написать 250 сообщений в чате", "goal": 250, "reward_flakes": 60, "stars": 15, "type": "messages"},
     {"id": 2, "desc": "🎰 Сыграть 15 мини-игр в чате", "goal": 15, "reward_flakes": 60, "stars": 20, "type": "games"},
@@ -3534,8 +3611,12 @@ async def add_bot_referral(inviter_id: int, joined_user_id: int) -> bool:
         )
         if res:
             # Обновляем счетчик у инвайтера и прописываем ref_by у новичка
-            await execute("UPDATE users SET ref_count = ref_count + 1, snowflakes = snowflakes + 10 WHERE user_id = ?", (inviter_id,))
-            await execute("UPDATE users SET ref_by = ?, snowflakes = snowflakes + 5, balance = balance + 1000 WHERE user_id = ?", (inviter_id, joined_user_id))
+            if is_winter_frozen():
+                await execute("UPDATE users SET ref_count = ref_count + 1 WHERE user_id = ?", (inviter_id,))
+                await execute("UPDATE users SET ref_by = ?, balance = balance + 1000 WHERE user_id = ?", (inviter_id, joined_user_id))
+            else:
+                await execute("UPDATE users SET ref_count = ref_count + 1, snowflakes = snowflakes + 10 WHERE user_id = ?", (inviter_id,))
+                await execute("UPDATE users SET ref_by = ?, snowflakes = snowflakes + 5, balance = balance + 1000 WHERE user_id = ?", (inviter_id, joined_user_id))
             return True
     except Exception:
         pass
@@ -3576,6 +3657,9 @@ async def claim_referral_milestones(user_id: int) -> int:
 
 
 async def add_user_snowflakes(user_id: int, amount: int) -> int:
+    if amount > 0 and is_winter_frozen():
+        row = await fetchone("SELECT snowflakes FROM users WHERE user_id = ?", (user_id,))
+        return int(row["snowflakes"]) if row else 0
     if amount > 0:
         try:
             from h_buff_market import get_user_buff_multiplier
@@ -3590,6 +3674,9 @@ async def add_user_snowflakes(user_id: int, amount: int) -> int:
 
 
 async def add_chat_snowflakes(chat_id: int, amount: int) -> int:
+    if amount > 0 and is_winter_frozen():
+        row = await fetchone("SELECT snowflakes FROM chats WHERE chat_id = ?", (chat_id,))
+        return int(row["snowflakes"]) if row else 0
     await execute("UPDATE chats SET snowflakes = MAX(0, snowflakes + ?) WHERE chat_id = ?", (amount, chat_id))
     row = await fetchone("SELECT snowflakes FROM chats WHERE chat_id = ?", (chat_id,))
     return int(row["snowflakes"]) if row else 0
@@ -3621,6 +3708,8 @@ async def init_chat_quests_if_empty(chat_id: int) -> list[dict]:
 async def advance_chat_quest(chat_id: int, quest_type: str, amount: int = 1) -> bool:
     """Увеличивает прогресс квеста по типу ('messages', 'games', 'duels', 'joins').
     Если все квесты круга закрыты — апает уровень Ёлки и выдает +250 снежинок."""
+    if is_winter_frozen():
+        return False
     type_map = {"messages": 1, "games": 2, "duels": 3, "joins": 4}
     qid = type_map.get(quest_type)
     if not qid:
@@ -3646,6 +3735,8 @@ async def advance_chat_quest(chat_id: int, quest_type: str, amount: int = 1) -> 
 
 async def skip_chat_quest(chat_id: int, quest_id: int) -> bool:
     """Мгновенно завершает квест (вызывается при оплате Telegram Stars)."""
+    if is_winter_frozen():
+        return False
     await init_chat_quests_if_empty(chat_id)
     q = await fetchone("SELECT goal, completed FROM chat_winter_quests WHERE chat_id = ? AND quest_id = ?", (chat_id, quest_id))
     if not q:
@@ -3662,6 +3753,8 @@ async def skip_chat_quest(chat_id: int, quest_id: int) -> bool:
 
 
 async def _check_tree_round_complete(chat_id: int) -> bool:
+    if is_winter_frozen():
+        return False
     rows = await fetchall("SELECT completed FROM chat_winter_quests WHERE chat_id = ?", (chat_id,))
     if rows and all(r["completed"] for r in rows):
         await execute(

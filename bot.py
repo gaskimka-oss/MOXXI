@@ -775,6 +775,7 @@ async def main() -> None:
     asyncio.create_task(owner_panel.scheduled_announcements_worker(bot))
     asyncio.create_task(telemetry.telemetry_worker(bot))
     asyncio.create_task(social_plus.birthday_worker(bot))
+    asyncio.create_task(winter_event.new_year_2027_worker(bot))
     await health.start()          # порт для healthcheck хостинга
 
     loop = asyncio.get_running_loop()
